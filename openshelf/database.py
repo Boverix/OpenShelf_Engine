@@ -46,11 +46,12 @@ LEFT JOIN LATERAL (
 ) ident ON TRUE
 WHERE r.source_id = 'annas-archive'
 ON CONFLICT (source_id, external_id) DO NOTHING;
-WITH removed AS (
-    DELETE FROM source_records WHERE source_id = 'annas-archive' RETURNING document_id
-)
+CREATE TEMP TABLE _aa_migration_documents ON COMMIT DROP AS
+SELECT DISTINCT document_id FROM source_records
+WHERE source_id = 'annas-archive' AND document_id IS NOT NULL;
+DELETE FROM source_records WHERE source_id = 'annas-archive';
 DELETE FROM documents d
-WHERE d.id IN (SELECT document_id FROM removed)
+WHERE d.id IN (SELECT document_id FROM _aa_migration_documents)
   AND NOT EXISTS (SELECT 1 FROM source_records r WHERE r.document_id = d.id);
 """,
     5: """CREATE TABLE IF NOT EXISTS torrent_manifests (
