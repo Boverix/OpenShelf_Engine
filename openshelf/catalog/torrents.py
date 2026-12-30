@@ -48,12 +48,19 @@ def upsert_many(conn, source_id, dataset_id, raw_items):
             digest = hashlib.sha256(encoded + normalized.encode("utf-8")).digest()[:16]
             original = zlib.compress(encoded, 6)
             btih = next((value for scheme, value in record.identifiers if scheme == "btih"), None)
-            existing = conn.execute(
-                "SELECT id, record_hash FROM torrent_releases "
-                "WHERE (btih = ? AND ? IS NOT NULL) OR (source_id = ? AND external_id = ?) "
-                "ORDER BY CASE WHEN btih = ? THEN 0 ELSE 1 END LIMIT 1",
-                (btih, btih, source_id, record.external_id, btih),
-            ).fetchone()
+            if btih:
+                existing = conn.execute(
+                    "SELECT id, record_hash FROM torrent_releases "
+                    "WHERE btih = ? OR (source_id = ? AND external_id = ?) "
+                    "ORDER BY CASE WHEN btih = ? THEN 0 ELSE 1 END LIMIT 1",
+                    (btih, source_id, record.external_id, btih),
+                ).fetchone()
+            else:
+                existing = conn.execute(
+                    "SELECT id, record_hash FROM torrent_releases "
+                    "WHERE source_id = ? AND external_id = ? LIMIT 1",
+                    (source_id, record.external_id),
+                ).fetchone()
             if existing and bytes(existing["record_hash"]) == digest:
                 outcomes.append("skipped")
                 continue
