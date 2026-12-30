@@ -26,6 +26,7 @@ from ..metadata.store import upsert_many
 from ..importers.xml import EntityGuard
 from . import inspector, registry
 from .downloader import Client, FetchError, Stopped, discard_partial
+from .torrents import upsert_many as upsert_torrent_many
 
 log = logging.getLogger("openshelf.fetch")
 
@@ -264,19 +265,12 @@ class FetchRun:
                     for record_number, item in items:
                         if isinstance(item, RecordError):
                             failures.append((record_number, item))
-                            continue
-                        try:
-                            record = self.adapter.normalize(item)
-                            if record is not None:
-                                ready.append((record_number, record, item))
-                            else:
-                                counts["skipped"] += 1
-                        except Exception as exc:
-                            failures.append((record_number, RecordError(type(exc).__name__, str(exc))))
+                        else:
+                            ready.append((record_number, item))
                     with transaction(self.conn, exclusive=True):
-                        outcomes = upsert_many(self.conn, self.source_id, dataset_id,
-                                               [(record, raw) for _, record, raw in ready])
-                        for (record_number, _, _), outcome in zip(ready, outcomes):
+                        outcomes = upsert_torrent_many(
+                            self.conn, self.source_id, dataset_id, [raw for _, raw in ready])
+                        for (record_number, _), outcome in zip(ready, outcomes):
                             if isinstance(outcome, Exception):
                                 failures.append((record_number, RecordError(type(outcome).__name__, str(outcome))))
                             else:
