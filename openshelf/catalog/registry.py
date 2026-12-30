@@ -31,7 +31,8 @@ def list_sources(conn):
     rows = conn.execute(
         "SELECT s.*, "
         "(SELECT COUNT(*) FROM datasets d WHERE d.source_id = s.id) AS datasets, "
-        "(SELECT COUNT(*) FROM source_records r WHERE r.source_id = s.id) AS records, "
+        "(SELECT COUNT(*) FROM source_records r WHERE r.source_id = s.id) + "
+        "(SELECT COUNT(*) FROM torrent_releases tr WHERE tr.source_id = s.id) AS records, "
         "(SELECT status FROM datasets d WHERE d.source_id = s.id ORDER BY updated_at DESC, id DESC LIMIT 1) "
         "AS status FROM sources s ORDER BY s.id")
     return [dict(r) for r in rows]
