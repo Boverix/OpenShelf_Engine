@@ -51,6 +51,10 @@ class AnnasArchiveAdapterTests(EngineCase):
         original = json.loads(zlib.decompress(bytes(stored["original"])).decode("utf-8"))
         self.assertEqual(original["torrent_size"], 1234)
         self.assertEqual(self.count("documents"), 0)
+        self.assertEqual(upsert_many(self.conn, "annas-archive", None, [raw]), ["skipped"])
+        changed = {**raw, "torrent_size": 1235}
+        self.assertEqual(upsert_many(self.conn, "annas-archive", None, [changed]), ["updated"])
+        self.assertEqual(self.count("torrent_releases"), 1)
 
     def test_extracts_btih_from_magnet_when_missing(self):
         magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
