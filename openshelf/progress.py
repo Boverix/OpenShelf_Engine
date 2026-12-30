@@ -21,6 +21,11 @@ def line(job):
     if job["type"] == "import":
         parts.append(f"records {job['current_record']:,}")
         parts.append(f"new {job['imported']:,} upd {job['updated']:,} skip {job['skipped']:,} err {job['errors']:,}")
+    if job["type"] == "fetch":
+        if job["stage"] == "downloading":
+            parts.append(f"{job['done'] / 1e6:,.1f} MB")
+        if job["current_record"]:
+            parts.append(f"records {job['current_record']:,}")
     if job["speed"]:
         parts.append(f"{job['speed']:,.0f} rec/s")
     if job["eta_seconds"] is not None:
@@ -36,7 +41,7 @@ def report(job, source=None, dataset=None):
         ("Catalog", source),
         ("Dataset", dataset),
         ("Stage", job["stage"]),
-        ("Progress", None if percent is None else f"{percent:.1f}% of input bytes"),
+        ("Progress", None if percent is None else f"{percent:.1f}% of " + ("input bytes" if job["type"] == "import" else "download")),
     ]
     if job["type"] == "import":
         rows += [

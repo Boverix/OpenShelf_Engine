@@ -11,6 +11,9 @@ class CrossrefAdapter(Adapter):
     description = "DOI registration records"
     url = "https://www.crossref.org"
     formats = ("jsonl", "json")
+    fetch_kind = "crossref"
+    fetch_url = "https://api.crossref.org/works"
+    fetch_hosts = ("api.crossref.org",)
     update_frequency = "yearly public data file; API for changes"
     usage_notes = "Bibliographic metadata is free to reuse; abstracts may be copyrighted."
 

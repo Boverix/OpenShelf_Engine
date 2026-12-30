@@ -13,6 +13,10 @@ class IacrAdapter(OAIMixin, Adapter):
     update_frequency = "daily"
     usage_notes = "Metadata harvested over OAI-PMH (Dublin Core)."
     record_tags = ("record",)
+    fetch_kind = "oai"
+    fetch_url = "https://eprint.iacr.org/oai"
+    fetch_hosts = ("eprint.iacr.org",)
+    oai_prefix = "oai_dc"
 
     def normalize(self, raw):
         external, body = None, raw

@@ -11,6 +11,9 @@ class GutenbergAdapter(Adapter):
     url = "https://www.gutenberg.org"
     formats = ("csv",)
     update_frequency = "weekly"
+    fetch_kind = "file"
+    fetch_url = "https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv.gz"
+    fetch_hosts = ("www.gutenberg.org", "gutenberg.org")
     usage_notes = "Public domain in the USA; status elsewhere varies."
 
     def normalize(self, raw):

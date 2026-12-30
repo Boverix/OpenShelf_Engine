@@ -1,5 +1,16 @@
 # Importing
 
+## Fetching
+
+`catalog fetch` is a job like an import: progress, Ctrl-C or `catalog pause`,
+and `catalog resume`. Downloads resume with HTTP Range when the server confirms
+the file is unchanged; harvests resume from the last saved page. If a server has
+expired the continuation token, resume once more to restart that harvest.
+Unfinished data stays in `.part` files under `archives/<source>/` and is never
+registered. Fetched files are registered automatically; `--import` imports them.
+
+## Import
+
 `catalog register` hashes the file and records the dataset. `catalog import`
 re-verifies the hash, streams records, and commits in batches.
 

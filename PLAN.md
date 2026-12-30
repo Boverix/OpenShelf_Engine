@@ -18,7 +18,7 @@ Disk planning: archives 250 GB, database 130 GB, documents 70 GB, temporary
 |---|---|---|
 | 1 | Foundation: config, schema, logging, CLI, disk monitoring | done |
 | 2 | Import engine: JSONL(.gz), JSON, CSV, TSV, XML, checkpoints | done |
-| 3 | Inventory and adapters | done for local files; harvesting pending |
+| 3 | Inventory, adapters, dataset fetching | done |
 | 4 | Authors, identifiers, editions, files, merge history | done |
 | 5 | Search | done |
 | 6 | Download manager: resolver, queue, verification, quarantine, quotas | pending |

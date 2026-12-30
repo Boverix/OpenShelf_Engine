@@ -20,9 +20,13 @@ YAML features are not supported, which avoids a third-party parser.
 | imports.max_record_mb | 8 | per record |
 | storage.reserve_gb | 20 | free space that must remain |
 | storage.max_database_gb | 130 | imports wait above this |
+| fetch.max_file_gb | 20 | largest single download |
+| fetch.timeout_seconds / retries | 120 / 5 | network patience, with backoff |
+| fetch.request_delay_seconds | 3 | pause between API pages |
+| fetch.contact | empty | address added to the User-Agent; sent to catalog servers only if you set it |
+| storage.max_archives_gb | 250 | fetches wait above this |
 | progress.update_interval_seconds | 3 | progress refresh |
 | logging.level / directory | INFO / logs | rotating log file |
 
-`downloads.*`, `storage.document_dir`, `temporary_dir`, `max_archives_gb` and
-`progress.detailed_logging` are accepted but not used by any operation yet
-(`max_archives_gb` is only shown by `status`).
+`downloads.*`, `storage.document_dir`, `temporary_dir` and
+`progress.detailed_logging` are accepted but not used by any operation yet.

@@ -33,5 +33,5 @@ matches, and same title + first author surname + year.
 ## Guarantees
 
 A batch commits records, errors, counters and checkpoint in one transaction.
-One import runs at a time (a file lock the kernel releases if the process dies).
+One fetch and one import run at a time (a file lock the kernel releases if the process dies).
 A dataset is marked `imported` only after the whole stream was read.

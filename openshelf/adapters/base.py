@@ -39,6 +39,9 @@ class Adapter:
     update_frequency = "manual"
     usage_notes = ""
     record_tags = ()  # XML element names that hold one record
+    fetch_kind = None  # "file", "openalex", "oai" or "crossref"
+    fetch_url = None
+    fetch_hosts = ()
 
     def normalize(self, raw):
         """Return a Record, or None to skip (for example a deleted record).

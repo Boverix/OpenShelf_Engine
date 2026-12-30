@@ -31,12 +31,18 @@ python3 -m openshelf search "distributed systems"
 | Catalog inventory and source adapters | done (local files) |
 | Deduplication and unified metadata | done |
 | Offline search, CLI | done |
-| Fetching datasets over the network (OAI-PMH, snapshots) | not yet |
+| Fetching datasets (OAI-PMH, Crossref API, OpenAlex snapshot, Gutenberg) | done; see [CATALOGS](CATALOGS.md) for what has been tried against real servers |
 | Document download manager | not yet |
 | REST API, web UI, Telegram | not yet |
 | systemd units, scheduled backups | not yet |
 
-OpenShelf currently downloads nothing: you supply the dataset files.
+Fetch a source's catalog metadata and import it in one step:
+
+```bash
+python3 -m openshelf catalog fetch gutenberg --import
+```
+
+Only bibliographic metadata is fetched, never the documents themselves.
 
 ## Documentation
 

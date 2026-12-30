@@ -12,6 +12,10 @@ class ArxivAdapter(OAIMixin, Adapter):
     update_frequency = "daily"
     usage_notes = "Metadata is CC0; each paper carries its own licence."
     record_tags = ("record",)
+    fetch_kind = "oai"
+    fetch_url = "https://oaipmh.arxiv.org/oai"
+    fetch_hosts = ("oaipmh.arxiv.org",)
+    oai_prefix = "arXiv"
 
     def normalize(self, raw):
         if "header" in raw:

@@ -16,6 +16,9 @@ class OpenAlexAdapter(Adapter):
     url = "https://openalex.org"
     formats = ("jsonl",)
     update_frequency = "monthly snapshot"
+    fetch_kind = "openalex"
+    fetch_url = "https://openalex.s3.amazonaws.com/data/jsonl/works/"
+    fetch_hosts = ("openalex.s3.amazonaws.com",)
     usage_notes = "CC0."
 
     def normalize(self, raw):

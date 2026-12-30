@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 
 from .errors import OpenShelfError
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+MIGRATIONS = {1: "ALTER TABLE jobs ADD COLUMN params TEXT;"}
 
 SCHEMA = """
 CREATE TABLE sources (
@@ -84,7 +85,7 @@ CREATE TABLE merge_history (
 CREATE TABLE jobs (
     id INTEGER PRIMARY KEY, type TEXT NOT NULL, source_id TEXT,
     dataset_id INTEGER REFERENCES datasets(id), status TEXT NOT NULL, stage TEXT,
-    requested_action TEXT, current_record INTEGER NOT NULL DEFAULT 0,
+    requested_action TEXT, params TEXT, current_record INTEGER NOT NULL DEFAULT 0,
     total INTEGER, done INTEGER NOT NULL DEFAULT 0,
     imported INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL DEFAULT 0,
     skipped INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0,
@@ -144,7 +145,8 @@ def connect(config, create=False):
         version = conn.execute("PRAGMA user_version").fetchone()[0]
         if version != SCHEMA_VERSION:
             conn.close()
-            raise OpenShelfError(f"unsupported database schema version {version}")
+            hint = "; run 'openshelf init' to upgrade it" if version in MIGRATIONS else ""
+            raise OpenShelfError(f"unsupported database schema version {version}{hint}")
     return conn
 
 
@@ -172,7 +174,10 @@ def initialize(config):
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version == 0:
         conn.executescript(f"BEGIN; {SCHEMA} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
-    elif version != SCHEMA_VERSION:
+    while version in MIGRATIONS:
+        conn.executescript(f"BEGIN; {MIGRATIONS[version]} PRAGMA user_version = {version + 1}; COMMIT;")
+        version += 1
+    if version not in (0, SCHEMA_VERSION):
         raise OpenShelfError(f"unsupported database schema version {version}")
     return conn
 

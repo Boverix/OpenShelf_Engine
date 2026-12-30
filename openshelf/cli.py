@@ -10,7 +10,7 @@ from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
 from . import __version__, database, engine, jobs, progress, resources
-from .catalog import inspector, manifest, registry
+from .catalog import fetch, inspector, manifest, registry
 from .config import load_config
 from .errors import OpenShelfError
 from .metadata import deduplicate
@@ -93,6 +93,15 @@ def build_parser():
     p = catalog.add_parser("import", help="import registered datasets of a source")
     p.add_argument("source")
     p.add_argument("--dataset", type=int)
+    p = catalog.add_parser("fetch", help="download or harvest from the source's official endpoint")
+    p.add_argument("source")
+    p.add_argument("--since", help="YYYY-MM-DD, or 'last' to continue the previous fetch")
+    p.add_argument("--until", help="YYYY-MM-DD")
+    p.add_argument("--set", help="OAI-PMH set")
+    p.add_argument("--filter", help="Crossref filter expression")
+    p.add_argument("--max-files", type=int, help="OpenAlex parts to download")
+    p.add_argument("--url", help="file to download (custom source)")
+    p.add_argument("--import", dest="then_import", action="store_true", help="import what was fetched")
     for name, text in (("pause", "pause a job"), ("resume", "resume a job"), ("cancel", "cancel a job")):
         catalog.add_parser(name, help=text).add_argument("job_id", type=int)
     catalog.add_parser("verify", help="re-check dataset checksums").add_argument("source")
@@ -138,8 +147,8 @@ def setup_logging(config):
     logger.setLevel(config.get("logging", "level").upper())
 
 
-def run_jobs(conn, config, job_ids):
-    """Run import jobs in the foreground. Ctrl-C or SIGTERM pauses cleanly."""
+def run_jobs(conn, config, job_ids, then_import=False):
+    """Run jobs in the foreground. Ctrl-C or SIGTERM pauses cleanly."""
     stop = []
 
     def request_stop(signum, frame):
@@ -149,12 +158,18 @@ def run_jobs(conn, config, job_ids):
     previous = {s: signal.signal(s, request_stop) for s in (signal.SIGINT, signal.SIGTERM)}
     live, code = Live(), 0
     try:
-        for job_id in job_ids:
-            job = engine.run_import(conn, config, job_id, lambda j: live(progress.line(j)), lambda: bool(stop))
+        queue = list(job_ids)
+        while queue:
+            job_id = queue.pop(0)
+            fetching = jobs.get(conn, job_id)["type"] == "fetch"
+            runner = fetch.run_fetch if fetching else engine.run_import
+            job = runner(conn, config, job_id, lambda j: live(progress.line(j)), lambda: bool(stop))
             live.end()
             say(f"job {job_id}: {job['status']}" + (f" - {safe(job['message'])}" if job["message"] else ""))
             if job["status"] != jobs.COMPLETED:
                 code = 1
+            elif fetching and then_import:
+                queue += [engine.create_import(conn, d) for d in json.loads(job["params"])["datasets"]]
             if stop:
                 break
     finally:
@@ -230,6 +245,12 @@ def cmd_catalog(conn, config, args):
             raise OpenShelfError(f"nothing to import for {args.source!r}; register a file first, "
                                  "or name one with --dataset to import it again")
         return run_jobs(conn, config, [engine.create_import(conn, d["id"]) for d in chosen])
+    elif args.action == "fetch":
+        job_id = fetch.create_fetch(
+            conn, args.source, since=args.since, until=args.until, set=args.set, filter=args.filter,
+            max_files=args.max_files, url=args.url)
+        say(f"fetch job {job_id}")
+        return run_jobs(conn, config, [job_id], args.then_import)
     elif args.action in ("pause", "cancel"):
         print(jobs.request(conn, args.job_id, args.action))
     elif args.action == "resume":

@@ -26,6 +26,13 @@ storage:
   max_archives_gb: 250
   max_database_gb: 130
 
+fetch:
+  max_file_gb: 20               # per downloaded file
+  timeout_seconds: 120
+  retries: 5
+  request_delay_seconds: 3      # between API pages
+  contact: ""                   # optional address sent to catalog APIs
+
 downloads:
   max_file_size_mb: 100
   verify_hashes: true

@@ -37,6 +37,7 @@ class CustomAdapter(Adapter):
     formats = ("jsonl", "json", "csv", "tsv", "xml")
     usage_notes = "The operator is responsible for the right to use the export."
     default_type = None
+    fetch_kind = "file"  # only from a URL the operator gives
 
     def normalize(self, raw):
         data = dict(raw)
@@ -84,7 +85,7 @@ class CustomAdapter(Adapter):
 def _mapped(source_id, display_name, description, doc_type, notes):
     register(type(f"{source_id.title()}Adapter", (CustomAdapter,), {
         "source_id": source_id, "display_name": display_name, "description": description,
-        "default_type": doc_type, "usage_notes": notes}))
+        "default_type": doc_type, "usage_notes": notes, "fetch_kind": None}))
 
 
 _NOTE = "Metadata only, from exports you are authorized to use."

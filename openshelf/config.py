@@ -33,6 +33,13 @@ DEFAULTS = {
         "max_archives_gb": 250,
         "max_database_gb": 130,
     },
+    "fetch": {
+        "max_file_gb": 20,
+        "timeout_seconds": 120,
+        "retries": 5,
+        "request_delay_seconds": 3,
+        "contact": "",
+    },
     "downloads": {"max_file_size_mb": 100, "verify_hashes": True, "validate_pdf": True},
     "progress": {"update_interval_seconds": 3, "detailed_logging": True},
     "logging": {"level": "INFO", "directory": "logs"},
@@ -127,13 +134,15 @@ def _validate(data):
             elif isinstance(default, (int, float)):
                 valid = isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
             else:
-                valid = isinstance(value, str) and value != ""
+                valid = isinstance(value, str) and (value != "" or default == "")
             if not valid:
                 raise OpenShelfError(f"config {section}.{key}: invalid value {value!r}")
     imports = data["imports"]
     for key in ("batch_size", "max_batch_size", "checkpoint_interval", "max_record_mb"):
         if not isinstance(imports[key], int) or imports[key] < 1:
             raise OpenShelfError(f"config imports.{key}: must be a positive integer")
+    if not isinstance(data["fetch"]["retries"], int):
+        raise OpenShelfError("config fetch.retries: must be an integer")
     if imports["batch_size"] > imports["max_batch_size"]:
         raise OpenShelfError("config imports.batch_size exceeds imports.max_batch_size")
     if imports["max_parallel_jobs"] != 1:

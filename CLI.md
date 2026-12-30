@@ -8,6 +8,7 @@ catalog list | manifest | inspect SOURCE [FILE]
 catalog discover SOURCE NAME [--version V --url U --estimated-bytes N --status S]
 catalog register SOURCE FILE [--name N --version V --format F --sha256 H]
 catalog import SOURCE [--dataset ID]
+catalog fetch SOURCE [--since D|last --until D --set S --filter F --max-files N --url U --import]
 catalog pause|resume|cancel JOB_ID     catalog verify SOURCE
 search [TEXT] [--title --author --publisher --doi --isbn --arxiv --language
                --type --source --year --year-from --year-to --limit --offset --json]

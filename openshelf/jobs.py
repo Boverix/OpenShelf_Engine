@@ -68,8 +68,8 @@ class ImportLock:
     by a crash or reboot are detected.
     """
 
-    def __init__(self, config):
-        self.path = config.db_path.with_name("import.lock")
+    def __init__(self, config, name="import.lock"):
+        self.path = config.db_path.with_name(name)
         self.handle = None
 
     def acquire(self):
@@ -89,20 +89,23 @@ class ImportLock:
 
 
 def recover_interrupted(conn, config):
-    """Mark import jobs orphaned by a dead process as PAUSED."""
-    lock = ImportLock(config)
-    if not lock.acquire():
-        return 0
-    try:
-        with transaction(conn):
-            return conn.execute(
-                "UPDATE jobs SET status = ?, requested_action = NULL, "
-                "message = 'interrupted; resume to continue', updated_at = ? "
-                "WHERE type = 'import' AND status IN (?,?,?)",
-                (PAUSED, now(), *ACTIVE),
-            ).rowcount
-    finally:
-        lock.release()
+    """Mark import and fetch jobs orphaned by a dead process as PAUSED."""
+    recovered = 0
+    for job_type in ("import", "fetch"):
+        lock = ImportLock(config, f"{job_type}.lock")
+        if not lock.acquire():
+            continue
+        try:
+            with transaction(conn):
+                recovered += conn.execute(
+                    "UPDATE jobs SET status = ?, requested_action = NULL, "
+                    "message = 'interrupted; resume to continue', updated_at = ? "
+                    "WHERE type = ? AND status IN (?,?,?)",
+                    (PAUSED, now(), job_type, *ACTIVE),
+                ).rowcount
+        finally:
+            lock.release()
+    return recovered
 
 
 class Throttle:
