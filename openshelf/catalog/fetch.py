@@ -85,7 +85,8 @@ def create_fetch(conn, source_id, then_import=False, **options):
         raise OpenShelfError("give an Open Library search query, for example 'subject:astronomy'")
 
     for row in conn.execute("SELECT id, params FROM jobs WHERE type = 'fetch' AND source_id = ? "
-                            "AND status NOT IN (?,?)", (source_id, jobs.COMPLETED, jobs.CANCELLED)).fetchall():
+                            "AND status NOT IN (?,?,?)",
+                            (source_id, jobs.COMPLETED, jobs.CANCELLED, jobs.FAILED)).fetchall():
         saved = json.loads(row["params"])
         if saved["options"] == params:
             if then_import and not saved.get("then_import"):
