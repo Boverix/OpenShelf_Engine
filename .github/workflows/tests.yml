@@ -3,9 +3,14 @@ name: Python tests
 on:
   push:
     branches:
-      - "**"
+      - main
+      - master
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
