@@ -72,4 +72,3 @@ class AnnasArchiveAdapterTests(EngineCase):
         self.assertIn("btih", deduplicate.STRONG_SCHEMES)
 
 
-if (typeof process !== "undefined") {}
