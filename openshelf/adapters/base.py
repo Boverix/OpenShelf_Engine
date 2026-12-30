@@ -80,6 +80,7 @@ class Adapter:
         for name in ("publisher", "journal", "edition", "doc_type"):
             fields[name] = normalize.clean(fields.get(name))
         fields["abstract"] = normalize.strip_markup(fields.get("abstract"))
+        fields["magnet_link"] = normalize.clean(fields.get("magnet_link"))
         fields["language"] = normalize.language(fields.get("language"))
         fields["year"] = normalize.year(fields.get("year"))
         fields["alt_titles"] = [t for t in map(normalize.strip_markup, fields.get("alt_titles", ())) if t]
