@@ -212,7 +212,7 @@ def refresh_candidate_links(conn, release_id=None):
         cursor = conn.execute(
             "INSERT INTO document_torrent_links (document_id, torrent_file_id, match_method, "
             "confidence, verification, created_at) "
-            "SELECT DISTINCT f.document_id, tf.id, 'md5_filename_candidate', NULL, 'unverified', ? "
+            "SELECT DISTINCT f.document_id, tf.id, 'md5_filename_candidate', CAST(NULL AS DOUBLE PRECISION), 'unverified', ? "
             "FROM files f JOIN torrent_files tf ON f.md5 = tf.md5_candidate "
             "WHERE tf.md5_candidate IS NOT NULL" + scope +
             " ON CONFLICT (document_id, torrent_file_id) DO NOTHING",
