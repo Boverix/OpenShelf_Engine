@@ -68,6 +68,7 @@ def save_dataset(conn, source_id, name, version, **fields):
         else:
             dataset_id = conn.execute(
                 "INSERT INTO datasets (source_id, name, version, status, created_at, updated_at) "
-                "VALUES (?,?,?,?,?,?)", (source_id, name, version, DISCOVERED, now(), now())).lastrowid
+                "VALUES (?,?,?,?,?,?) RETURNING id",
+                (source_id, name, version, DISCOVERED, now(), now())).fetchone()[0]
         set_dataset(conn, dataset_id, **fields)
     return dataset_id

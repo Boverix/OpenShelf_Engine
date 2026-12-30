@@ -4,9 +4,9 @@ system:
   timezone: UTC
 
 database:
-  path: data/openshelf.db
-  journal_mode: WAL
-  cache_size_mb: 64
+  url: dbname=openshelf         # libpq connection string; or set OPENSHELF_DATABASE_URL
+  schema: openshelf
+  path: data/openshelf.db       # lock files live beside this
 
 imports:
   batch_size: 500
@@ -37,6 +37,16 @@ api:
   host: 127.0.0.1
   port: 8750
   token_file: data/api.token    # created on first start; or set OPENSHELF_API_TOKEN
+
+p2p:
+  dir: data/p2p                 # signing key, your published feed, mirrors
+  host: 127.0.0.1               # set to your VPN address so friends can reach the feed
+  port: 8751
+  max_records_per_sync: 100000  # per friend
+  probation_records: 1000       # until this many are accepted, sync 10,000 at a time
+  flag_quorum: 2                # friends who must flag a record before it is dropped
+  mirror: true                  # re-serve friends' signed feeds to other friends
+  blocked_words: ""             # comma separated; matching titles from friends are rejected
 
 downloads:
   max_file_size_mb: 100

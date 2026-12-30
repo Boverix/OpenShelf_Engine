@@ -9,8 +9,16 @@ YAML features are not supported, which avoids a third-party parser.
 
 | Key | Default | Meaning |
 |---|---|---|
-| database.path | data/openshelf.db | database file |
-| database.cache_size_mb | 64 | SQLite page cache |
+| database.url | dbname=openshelf | libpq connection string (or `OPENSHELF_DATABASE_URL`); keep passwords in `~/.pgpass`, not here |
+| database.schema | openshelf | schema holding the tables |
+| database.path | data/openshelf.db | lock files live beside it |
+| p2p.dir | data/p2p | signing key, feed, mirrors |
+| p2p.host / p2p.port | 127.0.0.1 / 8751 | feed server address |
+| p2p.max_records_per_sync | 100000 | per friend |
+| p2p.probation_records | 1000 | accepted records before the full quota |
+| p2p.flag_quorum | 2 | friends needed to drop a record |
+| p2p.mirror | true | re-serve friends' signed feeds |
+| p2p.blocked_words | empty | comma separated |
 | imports.batch_size | 500 | records per transaction (max `max_batch_size`, 5000) |
 | imports.checkpoint_interval | 500 | upper bound on records between checkpoints |
 | imports.resume_enabled | true | continue from checkpoints |
@@ -30,5 +38,5 @@ YAML features are not supported, which avoids a third-party parser.
 | progress.update_interval_seconds | 3 | progress refresh |
 | logging.level / directory | INFO / logs | rotating log file |
 
-`downloads.*`, `storage.document_dir`, `temporary_dir` and
+`database.journal_mode`, `database.cache_size_mb`, `downloads.*`, `storage.document_dir`, `temporary_dir` and
 `progress.detailed_logging` are accepted but not used by any operation yet.

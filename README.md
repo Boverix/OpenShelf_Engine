@@ -1,8 +1,9 @@
 # OpenShelf Engine
 
 An offline-first document catalog: it imports large metadata exports from several
-catalogs into one SQLite database, keeps every original record, detects
-duplicates and searches locally. Python 3.10+ standard library only.
+catalogs into one PostgreSQL database, keeps every original record, detects
+duplicates and searches locally. Python 3.10+ with PostgreSQL (see
+[INSTALL](INSTALL.md)).
 
 ## Purpose
 
@@ -45,6 +46,7 @@ python3 -m openshelf search "distributed systems"
 | REST API | done; see [API](API.md) |
 | Web interface | done; run `api serve` and open it in a browser |
 | systemd services, scheduled backups | done; see [OPERATIONS](OPERATIONS.md) |
+| Sharing with trusted friends | done; see [P2P](P2P.md) |
 | Telegram bot | not yet |
 
 Fetch a source's catalog metadata and import it in one step:
@@ -60,7 +62,7 @@ Only bibliographic metadata is fetched, never the documents themselves.
 [PLAN](PLAN.md) · [ARCHITECTURE](ARCHITECTURE.md) · [INSTALL](INSTALL.md) ·
 [CONFIGURATION](CONFIGURATION.md) · [CATALOGS](CATALOGS.md) ·
 [IMPORTING](IMPORTING.md) · [CLI](CLI.md) · [OPERATIONS](OPERATIONS.md) ·
-[CONTRIBUTING](CONTRIBUTING.md) · [API](API.md)
+[CONTRIBUTING](CONTRIBUTING.md) · [API](API.md) · [P2P](P2P.md)
 
 ## Tests
 

@@ -6,17 +6,16 @@ is read again on resume.
 """
 
 import logging
-import sqlite3
 import time
 from pathlib import Path
 
-from . import jobs, resources
+from . import database, jobs, resources
 from .adapters import get_adapter
 from .catalog import inspector, registry
 from .database import now, transaction
 from .errors import OpenShelfError, ResourceError
 from .importers import FatalImportError, RecordError, open_reader
-from .metadata.store import upsert
+from .metadata.store import upsert_many
 
 log = logging.getLogger("openshelf.import")
 COUNTERS = ("imported", "updated", "skipped", "errors")
@@ -88,7 +87,7 @@ class ImportRun:
             return self._import()
         except ResourceError as exc:
             return self._finish(jobs.WAITING, str(exc))
-        except (FatalImportError, OpenShelfError, OSError, sqlite3.Error) as exc:
+        except (FatalImportError, OpenShelfError, OSError, database.Error) as exc:
             log.error("job %s failed: %s", self.job_id, exc)
             return self._finish(jobs.FAILED, str(exc))
         except BaseException as exc:
@@ -114,7 +113,7 @@ class ImportRun:
 
         if inspector.file_sha256(path, hashing) != dataset["sha256"]:
             raise OpenShelfError("file changed since it was registered; register it again")
-        resources.require_import_capacity(config)
+        resources.require_import_capacity(config, conn)
 
         counts = dict.fromkeys(COUNTERS, 0)
         start_record = 0
@@ -165,7 +164,7 @@ class ImportRun:
                                                  "check the source and format before resuming")
             if self._stop_requested():
                 return self._stop()
-            resources.require_import_capacity(config)
+            resources.require_import_capacity(config, conn)
 
         if number < start_record:
             raise OpenShelfError("file has fewer records than the checkpoint")
@@ -190,35 +189,37 @@ class ImportRun:
         conn = self.conn
         max_logged = self.config.get("imports", "max_logged_errors")
         updated = dict(counts)
-        with transaction(conn):
+        with transaction(conn, exclusive=True):
+            failures, ready = [], []
             for number, item in batch:
-                error = item if isinstance(item, RecordError) else None
-                if error is None:
-                    # A savepoint keeps one bad record from leaving partial rows.
-                    conn.execute("SAVEPOINT record")
-                    try:
-                        record = adapter.normalize(item)
-                        outcome = "skipped" if record is None else upsert(
-                            conn, dataset["source_id"], dataset["id"], record, item)
-                        updated[outcome] += 1
-                    except MemoryError:
-                        raise
-                    except Exception as exc:
-                        if not conn.in_transaction:  # disk full and similar end the transaction
-                            raise
-                        conn.execute("ROLLBACK TO record")
-                        if type(exc).__module__ == "sqlite3" and type(exc).__name__ == "OperationalError":
-                            raise OpenShelfError(f"database error: {exc}") from exc
-                        error = RecordError(type(exc).__name__, str(exc))
-                    conn.execute("RELEASE record")
-                if error:
-                    updated["errors"] += 1
-                    if updated["errors"] <= max_logged:
-                        conn.execute(
-                            "INSERT INTO import_errors (job_id, source_id, dataset, record_number, category, "
-                            "description, created_at) VALUES (?,?,?,?,?,?,?)",
-                            (self.job_id, dataset["source_id"], dataset["name"], number,
-                             error.category, error.description, now()))
+                if isinstance(item, RecordError):
+                    failures.append((number, item))
+                    continue
+                try:
+                    record = adapter.normalize(item)
+                except MemoryError:
+                    raise
+                except Exception as exc:
+                    failures.append((number, RecordError(type(exc).__name__, str(exc))))
+                    continue
+                if record is None:
+                    updated["skipped"] += 1
+                else:
+                    ready.append((number, record, item))
+            outcomes = upsert_many(conn, dataset["source_id"], dataset["id"], [(r, i) for _, r, i in ready])
+            for (number, _, _), outcome in zip(ready, outcomes):
+                if isinstance(outcome, Exception):
+                    failures.append((number, RecordError(type(outcome).__name__, str(outcome))))
+                else:
+                    updated[outcome] += 1
+            for number, error in sorted(failures, key=lambda f: f[0]):
+                updated["errors"] += 1
+                if updated["errors"] <= max_logged:
+                    conn.execute(
+                        "INSERT INTO import_errors (job_id, source_id, dataset, record_number, category, "
+                        "description, created_at) VALUES (?,?,?,?,?,?,?)",
+                        (self.job_id, dataset["source_id"], dataset["name"], number,
+                         error.category, error.description.replace("\x00", ""), now()))
             last = batch[-1][0]
             position = reader.position
             seconds = max(time.monotonic() - began_import, 0.001)
@@ -229,8 +230,12 @@ class ImportRun:
                         speed=speed, eta_seconds=eta,
                         elapsed_seconds=base_elapsed + time.monotonic() - began, **updated)
             conn.execute(
-                "INSERT OR REPLACE INTO checkpoints (dataset_id, job_id, source_id, path, sha256, last_record, "
-                "imported, updated, skipped, errors, status, saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO checkpoints (dataset_id, job_id, source_id, path, sha256, last_record, "
+                "imported, updated, skipped, errors, status, saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT (dataset_id) DO UPDATE SET job_id = excluded.job_id, path = excluded.path, "
+                "sha256 = excluded.sha256, last_record = excluded.last_record, imported = excluded.imported, "
+                "updated = excluded.updated, skipped = excluded.skipped, errors = excluded.errors, "
+                "status = excluded.status, saved_at = excluded.saved_at",
                 (dataset["id"], self.job_id, dataset["source_id"], dataset["path"], dataset["sha256"], last,
                  *(updated[n] for n in COUNTERS), jobs.RUNNING, now()))
         counts.update(updated)

@@ -1,22 +1,26 @@
 # Installation (Ubuntu Server 22.04 or later)
 
 ```bash
-sudo apt install python3 python3-venv git
+sudo apt install python3 git postgresql python3-psycopg openssl
 ```
 
 ```bash
 git clone https://github.com/boverix/openshelf_engine.git && cd openshelf_engine
 ```
 
-Running from the checkout needs no installation: use `python3 -m openshelf`.
-For an `openshelf` command (pip fetches setuptools to build):
+Running from the checkout needs no further installation. Create a database for
+your user once, then initialize it:
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -e .
+sudo -u postgres createuser "$USER"
 ```
 
 ```bash
-.venv/bin/openshelf init
+sudo -u postgres createdb -O "$USER" openshelf
+```
+
+```bash
+python3 -m openshelf init
 ```
 
 ## As services
@@ -25,7 +29,8 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 sudo deploy/install.sh
 ```
 
-It creates the `openshelf` user, copies the code to `/opt/openshelf`, keeps data
+It installs PostgreSQL, tunes it for 4 GB of RAM, creates the `openshelf` user
+and database, copies the code to `/opt/openshelf`, keeps data
 and `config.yaml` in `/var/lib/openshelf` and starts the web interface on
 `http://127.0.0.1:8750`. Run it again after updating the code. From another
 machine, use an SSH tunnel:

@@ -12,7 +12,10 @@ from .errors import OpenShelfError
 
 DEFAULTS = {
     "system": {"name": "OpenShelf", "mode": "production", "timezone": "UTC"},
-    "database": {"path": "data/openshelf.db", "journal_mode": "WAL", "cache_size_mb": 64},
+    # "path" locates lock files (and an old SQLite database to migrate);
+    # journal_mode and cache_size_mb are left over from SQLite and ignored.
+    "database": {"url": "dbname=openshelf", "schema": "openshelf", "path": "data/openshelf.db",
+                 "journal_mode": "WAL", "cache_size_mb": 64},
     "imports": {
         "batch_size": 500,
         "max_batch_size": 5000,
@@ -41,6 +44,8 @@ DEFAULTS = {
         "contact": "",
     },
     "api": {"host": "127.0.0.1", "port": 8750, "token_file": "data/api.token"},
+    "p2p": {"dir": "data/p2p", "host": "127.0.0.1", "port": 8751, "max_records_per_sync": 100000,
+            "probation_records": 1000, "flag_quorum": 2, "mirror": True, "blocked_words": ""},
     "downloads": {"max_file_size_mb": 100, "verify_hashes": True, "validate_pdf": True},
     "progress": {"update_interval_seconds": 3, "detailed_logging": True},
     "logging": {"level": "INFO", "directory": "logs"},
@@ -157,8 +162,10 @@ def _validate(data):
         raise OpenShelfError("config imports.batch_size exceeds imports.max_batch_size")
     if imports["max_parallel_jobs"] != 1:
         raise OpenShelfError("config imports.max_parallel_jobs: only 1 is supported")
-    if data["database"]["journal_mode"].upper() != "WAL":
-        raise OpenShelfError("config database.journal_mode: only WAL is supported")
+    p2p = data["p2p"]
+    for key in ("port", "max_records_per_sync", "probation_records", "flag_quorum"):
+        if not isinstance(p2p[key], int) or p2p[key] < 1:
+            raise OpenShelfError(f"config p2p.{key}: must be a positive integer")
 
 
 def load_config(path=None):

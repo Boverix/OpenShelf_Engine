@@ -1,5 +1,6 @@
 [Unit]
 Description=Check OpenShelf disk and database limits
+After=postgresql.service
 
 [Service]
 Type=oneshot

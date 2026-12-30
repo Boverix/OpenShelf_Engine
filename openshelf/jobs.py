@@ -23,13 +23,14 @@ def create(conn, job_type, source_id=None, dataset_id=None, stage=None):
     with transaction(conn):
         return conn.execute(
             "INSERT INTO jobs (type, source_id, dataset_id, status, stage, created_at, updated_at) "
-            "VALUES (?,?,?,?,?,?,?)",
+            "VALUES (?,?,?,?,?,?,?) RETURNING id",
             (job_type, source_id, dataset_id, PENDING, stage, stamp, stamp),
-        ).lastrowid
+        ).fetchone()[0]
 
 
-def get(conn, job_id):
-    row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+def get(conn, job_id, for_update=False):
+    lock = " FOR UPDATE" if for_update else ""
+    row = conn.execute("SELECT * FROM jobs WHERE id = ?" + lock, (job_id,)).fetchone()
     if row is None:
         raise NotFoundError(f"no such job: {job_id}")
     return dict(row)
@@ -53,7 +54,7 @@ def update(conn, job_id, **fields):
 def claim(conn, job_id):
     """Atomically move a resumable job to QUEUED, so only one process runs it."""
     with transaction(conn):
-        job = get(conn, job_id)
+        job = get(conn, job_id, for_update=True)
         if job["status"] not in RESUMABLE:
             raise OpenShelfError(f"job {job_id} is {job['status']} and cannot be started")
         update(conn, job_id, status=QUEUED, requested_action=None, message=None, eta_seconds=None)
@@ -68,7 +69,7 @@ def interrupted(conn):
 def request(conn, job_id, action):
     """Ask a job to 'pause' or 'cancel'. Idle jobs change state immediately."""
     with transaction(conn):
-        job = get(conn, job_id)
+        job = get(conn, job_id, for_update=True)
         if job["status"] in (COMPLETED, CANCELLED):
             raise OpenShelfError(f"job {job_id} is already {job['status']}")
         if job["status"] in ACTIVE:
@@ -109,7 +110,7 @@ class ImportLock:
 def recover_interrupted(conn, config):
     """Mark jobs orphaned by a dead process as PAUSED."""
     recovered = 0
-    for job_type in ("import", "fetch", "backup", "check"):
+    for job_type in ("import", "fetch", "backup", "check", "publish", "sync"):
         lock = ImportLock(config, f"{job_type}.lock")
         if not lock.acquire():
             continue

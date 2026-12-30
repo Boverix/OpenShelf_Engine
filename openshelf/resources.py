@@ -2,14 +2,10 @@
 
 import shutil
 
+from . import database
 from .errors import ResourceError
 
 GB = 1024 ** 3
-
-
-def database_bytes(config):
-    base = config.db_path
-    return sum(p.stat().st_size for p in (base, base.with_name(base.name + "-wal")) if p.exists())
 
 
 def directory_bytes(path):
@@ -32,9 +28,9 @@ def require_space(config, path, needed=0):
         )
 
 
-def require_import_capacity(config):
+def require_import_capacity(config, conn):
     require_space(config, config.db_path.parent)
     limit = config.get("storage", "max_database_gb") * GB
-    used = database_bytes(config)
+    used = database.size_bytes(conn)
     if used >= limit:
         raise ResourceError(f"database limit reached: {used / GB:.1f} of {limit / GB:.0f} GB")

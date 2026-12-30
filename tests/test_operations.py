@@ -1,7 +1,7 @@
 import contextlib
 import io
 import json
-import sqlite3
+import subprocess
 import unittest
 
 from openshelf import engine, jobs, maintenance
@@ -22,17 +22,19 @@ class MaintenanceTests(EngineCase):
         directory = self.dir / "data" / "backups"
         directory.mkdir(parents=True, exist_ok=True)
         for day in (1, 2, 3):
-            (directory / f"openshelf-2020010{day}-000000.db").write_bytes(b"old")
-        (directory / "keep-me.db").write_bytes(b"mine")
+            (directory / f"openshelf-2020010{day}-000000.dump").write_bytes(b"old")
+        (directory / "keep-me.dump").write_bytes(b"mine")
         code, output = self.cli("database", "backup", "--keep", "2")
         self.assertEqual(code, 0, output)
         names = sorted(p.name for p in directory.iterdir())
         self.assertEqual(len(names), 3, names)
-        self.assertIn("keep-me.db", names)
-        newest = next(p for p in directory.glob("openshelf-*.db") if "2020" not in p.name)
-        restored = sqlite3.connect(newest)
-        self.addCleanup(restored.close)
-        self.assertEqual(restored.execute("SELECT COUNT(*) FROM documents").fetchone()[0], 20)
+        self.assertIn("keep-me.dump", names)
+        newest = next(p for p in directory.glob("openshelf-*.dump") if "2020" not in p.name)
+        # Lose everything, then restore the dump.
+        self.conn.execute(f'DROP SCHEMA "{self.conn.schema}" CASCADE')
+        subprocess.run(["pg_restore", "--exit-on-error", "--no-owner", f"--dbname={self.conn.url}", str(newest)],
+                       check=True, capture_output=True)
+        self.assertEqual(self.count("documents"), 20)
         self.assertEqual(self.cli("database", "check")[0], 0)
 
     def test_only_interrupted_jobs_resume_at_boot(self):
@@ -49,7 +51,7 @@ class MaintenanceTests(EngineCase):
 
     def test_status_check_warns_below_reserve(self):
         self.assertEqual(self.cli("status", "--check")[0], 0)
-        (self.dir / "config.yaml").write_text("storage:\n  reserve_gb: 100000000\n")
+        (self.dir / "config.yaml").write_text("storage:\n  reserve_gb: 100000000\n" + self.database_settings)
         self.assertEqual(self.cli("status", "--check")[0], 1)
 
 

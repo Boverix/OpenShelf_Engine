@@ -49,7 +49,7 @@ class DedupAndSearchTests(EngineCase):
         deduplicate.merge(self.conn, candidate["id"])
         self.assertEqual((self.count("documents"), self.count("source_records"), self.count("merge_history")),
                          (1, 2, 1))
-        self.assertEqual(self.count("documents_fts", "documents_fts MATCH 'title'"), 1)
+        self.assertEqual(self.count("documents", "search @@ to_tsquery('simple', 'title')"), 1)
         with self.assertRaises(OpenShelfError):
             deduplicate.reject(self.conn, candidate["id"])
 

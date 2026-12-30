@@ -150,10 +150,16 @@ const pages = {
     draw(el("h1", {}, d.title), table(["Field", "Value"], rows.filter((r) => r[1])),
       d.abstract ? el("p", {}, d.abstract) : null,
       el("h2", {}, "Where to find it"),
+      d.records.some((r) => r.peer) ? el("p", {}, "Some records came from " +
+        [...new Set(d.records.map((r) => r.peer).filter(Boolean))].join(", ") + ". ",
+        action("Report as spam", async () => {
+          await api(`/documents/${d.id}/report`, {});
+          location.hash = "#friends";
+        })) : null,
       d.links.length ? d.links.map((l) => el("p", {}, el("span", { class: "tag" }, l.access), " ", external(l.url)))
         : el("p", { class: "muted" }, "No known legitimate source."),
       el("h2", {}, "Catalog records"),
-      d.records.map((r) => el("details", {}, el("summary", {}, `${r.source}: ${r.external_id}`),
+      d.records.map((r) => el("details", {}, el("summary", {}, `${r.source}: ${r.external_id}` + (r.peer ? ` (from ${r.peer})` : "")),
         el("pre", {}, JSON.stringify(r.original, null, 2)))),
       el("h2", {}, "Other editions"),
       table(["Title", "Year", "Language", "Edition"],
@@ -218,6 +224,27 @@ const pages = {
       candidates.map((c) => [link("#documents/" + c.document_a, c.title_a), link("#documents/" + c.document_b, c.title_b),
         c.reason, [decide(c, "merge"), decide(c, "reject")]]), "Nothing to review."));
     return false;
+  },
+
+  async friends(draw, refresh) {
+    const [{ peers, public_key }, { held }, { jobs }] = await Promise.all(
+      [api("/peers"), api("/quarantine"), api("/jobs?limit=100")]);
+    const post = (label, path) => action(label, async () => { await api(path, {}); await refresh(); });
+    draw(el("h1", {}, "Friends"),
+      el("p", {}, "Your public key, to give to friends: ", el("code", {}, public_key)),
+      el("p", {}, post("Publish my new records", "/publish")),
+      table(["Friend", "Standing", "Score", "Records", "Held", "Last sync", ""],
+        peers.map((p) => [p.name, p.level, p.score, count(p.records), count(p.held), p.last_sync || "never",
+          [post("sync", `/peers/${p.id}/sync`), p.level === "blocked"
+            ? post("unblock", `/peers/${p.id}/unblock`) : post("block", `/peers/${p.id}/block`)]]),
+        "No friends yet. Add one with: openshelf peer add"),
+      el("h2", {}, "Held for review"),
+      table(["From", "Title", "Why", ""], held.map((h) => [h.peer, h.record.title, h.reason,
+        [post("accept", `/quarantine/${h.id}/accept`), post("reject", `/quarantine/${h.id}/reject`)]]),
+        "Nothing held."),
+      el("h2", {}, "Sharing jobs"),
+      jobTable(jobs.filter((j) => ["publish", "sync"].includes(j.type)).slice(0, 10), refresh));
+    return true; // a job just requested may not have started yet
   },
 
   async system(draw, refresh) {

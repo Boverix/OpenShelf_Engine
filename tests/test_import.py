@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 from openshelf import database, engine, jobs
+from openshelf.metadata import store
 from openshelf.catalog import inspector, registry
 from openshelf.errors import ResourceError
 
@@ -36,7 +37,7 @@ class ImportTests(EngineCase):
         job = self.load("crossref", self.write("w.jsonl", rows))
         self.assertEqual((job["updated"], job["skipped"]), (1, 2))
         self.assertEqual(self.count("documents", "title = 'A corrected title'"), 1)
-        self.assertEqual(self.count("documents_fts", "documents_fts MATCH 'corrected'"), 1)
+        self.assertEqual(self.count("documents", "search @@ to_tsquery('simple', 'corrected')"), 1)
 
     def test_bad_records_are_logged_not_fatal(self):
         rows = works(10) + ["{not json}\n", "[1]\n", {"title": ["no doi"]}] + works(10, 10)
@@ -85,7 +86,7 @@ class ImportTests(EngineCase):
 
     def test_failed_batch_is_rolled_back_whole(self):
         path = self.write("w.jsonl", works(50))
-        real, seen = engine.upsert, []
+        real, seen = store._encode, []
 
         def exploding(*args):
             seen.append(1)
@@ -93,12 +94,31 @@ class ImportTests(EngineCase):
                 raise KeyboardInterrupt
             return real(*args)
 
-        with mock.patch("openshelf.engine.upsert", exploding), self.assertRaises(KeyboardInterrupt):
+        with mock.patch("openshelf.metadata.store._encode", exploding), self.assertRaises(KeyboardInterrupt):
             self.load("crossref", path)
         self.assertEqual(self.count("source_records"), 10)
         job = jobs.list_jobs(self.conn)[0]
         job = engine.run_import(self.conn, self.config, job["id"])
         self.assertEqual((job["imported"], self.count("source_records")), (50, 50))
+
+    def test_one_unstorable_record_does_not_lose_its_batch(self):
+        real = store._encode
+
+        def broken(record, original):
+            if record.external_id == "10.1234/w7":
+                raise ValueError("cannot be stored")
+            return real(record, original)
+
+        with mock.patch("openshelf.metadata.store._encode", broken):
+            job = self.load("crossref", self.write("w.jsonl", works(25)))
+        self.assertEqual((job["status"], job["imported"], job["errors"]), (jobs.COMPLETED, 24, 1))
+        self.assertEqual([r[0] for r in self.conn.execute("SELECT record_number FROM import_errors")], [8])
+
+    def test_duplicates_within_one_batch_still_join(self):
+        records = works(4)
+        records.append(dict(records[0], DOI="10.1234/other"))  # same title, author and year
+        self.load("crossref", self.write("w.jsonl", records))
+        self.assertEqual((self.count("documents"), self.count("duplicate_candidates")), (5, 1))
 
     def test_file_changed_after_registration(self):
         path = self.write("w.jsonl", works(3))

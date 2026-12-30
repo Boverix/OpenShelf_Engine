@@ -2,7 +2,6 @@
 
 import json
 import logging
-import sqlite3
 import time
 from datetime import datetime
 from pathlib import Path
@@ -30,7 +29,7 @@ def create(conn, job_type, destination=None, keep=None):
 
 def rotate(directory, keep):
     """Delete all but the newest `keep` automatically named backups."""
-    backups = sorted(directory.glob(PREFIX + "????????-??????*.db"), reverse=True)
+    backups = sorted(directory.glob(PREFIX + "????????-??????*.dump"), reverse=True)
     for old in backups[keep:]:
         old.unlink()
     return len(backups[keep:])
@@ -44,7 +43,6 @@ def run(conn, config, job_id, on_progress=None, should_stop=None):
     params = json.loads(job["params"])
     on_progress = on_progress or (lambda j: None)
     should_stop = should_stop or (lambda: False)
-    throttle = jobs.Throttle(config.get("progress", "update_interval_seconds"))
     started = time.monotonic()
 
     def write(**fields):
@@ -62,10 +60,6 @@ def run(conn, config, job_id, on_progress=None, should_stop=None):
             raise _Stopped
 
     locks = [jobs.ImportLock(config, f"{job['type']}.lock")]
-    if job["type"] == "check":
-        # The search index check takes the write lock for a long time, which
-        # would make a running import fail. Wait for imports instead.
-        locks.append(jobs.ImportLock(config))
     try:
         for lock in locks:
             while not lock.acquire():
@@ -82,25 +76,14 @@ def run(conn, config, job_id, on_progress=None, should_stop=None):
         automatic = params["destination"] is None
         directory = config.path("storage", "backup_dir")
         directory.mkdir(parents=True, exist_ok=True)
-        destination = (directory / f"{PREFIX}{datetime.now():%Y%m%d-%H%M%S}.db" if automatic
+        destination = (directory / f"{PREFIX}{datetime.now():%Y%m%d-%H%M%S}.dump" if automatic
                        else config.base_dir / params["destination"])
         if destination.exists():
             raise OpenShelfError(f"refusing to overwrite {destination}")
-        resources.require_space(config, destination.parent, resources.database_bytes(config))
+        resources.require_space(config, destination.parent, database.size_bytes(conn) // 2)
         write(status=jobs.RUNNING, stage="copying")
 
-        def copied(status, remaining, total):
-            if throttle.ready():
-                write(done=total - remaining, total=total)
-                on_progress(jobs.get(conn, job_id))
-                stopping()
-
-        # A separate connection: progress is written while the copy holds its snapshot.
-        source = database.connect(config)
-        try:
-            database.backup(source, destination, copied)
-        finally:
-            source.close()
+        database.backup(conn, destination, stopping)
         removed = rotate(directory, params["keep"]) if automatic and params["keep"] else 0
         message = f"backup written to {destination}" + (f"; removed {removed} old" if removed else "")
         return finish(jobs.COMPLETED, message, stage="complete", done=1, total=1)
@@ -109,7 +92,7 @@ def run(conn, config, job_id, on_progress=None, should_stop=None):
         return finish(jobs.CANCELLED if cancelled else jobs.PAUSED, None)
     except ResourceError as exc:
         return finish(jobs.WAITING, str(exc))
-    except (OpenShelfError, OSError, sqlite3.Error) as exc:
+    except (OpenShelfError, OSError, database.Error) as exc:
         return finish(jobs.FAILED, str(exc))
     finally:
         for lock in locks:

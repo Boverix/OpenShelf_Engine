@@ -12,7 +12,6 @@ import os
 import re
 import secrets
 import signal
-import sqlite3
 import subprocess
 import sys
 import threading
@@ -25,6 +24,8 @@ from ..adapters import get_adapter
 from ..catalog import fetch, inspector, registry
 from ..errors import NotFoundError, OpenShelfError
 from ..metadata import deduplicate
+from ..p2p import jobs as p2p_jobs
+from ..p2p import keys, peers
 from ..search import Query, document, search
 
 log = logging.getLogger("openshelf.api")
@@ -95,6 +96,12 @@ class Api:
             ("GET", r"/duplicates", self.duplicates),
             ("POST", r"/duplicates/(\d{1,12})/(merge|reject)", self.decide),
             ("POST", r"/database/(backup|check)", self.maintain),
+            ("GET", r"/peers", self.peer_list),
+            ("POST", r"/peers/(\d{1,12})/(sync|block|unblock)", self.peer_action),
+            ("POST", r"/publish", self.publish),
+            ("GET", r"/quarantine", self.quarantine),
+            ("POST", r"/quarantine/(\d{1,12})/(accept|reject)", self.review),
+            ("POST", r"/documents/(\d{1,12})/report", self.report),
         )]
 
     # --- processes ----------------------------------------------------
@@ -191,6 +198,38 @@ class Api:
         fields(body)
         (deduplicate.merge if choice == "merge" else deduplicate.reject)(conn, candidate)
         return 200, {"id": candidate, "result": choice}
+
+    # Friends are added and removed on the command line only.
+    def peer_list(self, conn, groups, query, body):
+        return 200, {"peers": peers.listing(conn), "public_key": keys.public_key(self.config)}
+
+    def peer_action(self, conn, groups, query, body):
+        peer_id, action = int(groups[0]), groups[1]
+        fields(body)
+        if action == "sync":
+            job_id = p2p_jobs.create(conn, "sync", peers.get(conn, peer_id)["id"])
+            self.start(conn, job_id)
+            return 202, {"job_id": job_id}
+        getattr(peers, action)(conn, peer_id)
+        return 200, {"id": peer_id, "result": action}
+
+    def publish(self, conn, groups, query, body):
+        fields(body)
+        job_id = p2p_jobs.create(conn, "publish")
+        self.start(conn, job_id)
+        return 202, {"job_id": job_id}
+
+    def quarantine(self, conn, groups, query, body):
+        return 200, {"held": peers.quarantine(conn, _integer(query, "limit", 50, 1, MAX_LIMIT))}
+
+    def review(self, conn, groups, query, body):
+        fields(body)
+        peers.decide(conn, int(groups[0]), groups[1] == "accept")
+        return 200, {"id": int(groups[0]), "result": groups[1]}
+
+    def report(self, conn, groups, query, body):
+        fields(body)
+        return 200, {"removed": peers.report(conn, int(groups[0]))}
 
     def job_list(self, conn, groups, query, body):
         return 200, {"jobs": jobs.list_jobs(conn, _integer(query, "limit", 20, 1, MAX_LIMIT))}
@@ -297,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": str(exc)})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
             self.close_connection = True
-        except (OSError, sqlite3.Error, ValueError) as exc:
+        except (OSError, database.Error, ValueError) as exc:
             log.error("%s %s failed: %s", method, self.path, exc)
             self.reply(500, {"error": "internal error; see the server log"})
         except Exception:

@@ -216,13 +216,11 @@ class HarvestTests(FetchCase):
                          ["works/2026-02-01/part_0000", "works/2026-03-01/part_0000"])
 
 
-class MigrationTests(EngineCase):
-    def test_version_1_database_is_upgraded(self):
-        self.conn.executescript("ALTER TABLE jobs DROP COLUMN params; PRAGMA user_version = 1;")
-        with self.assertRaisesRegex(OpenShelfError, "openshelf init"):
+class SchemaVersionTests(EngineCase):
+    def test_unknown_version_is_refused(self):
+        self.conn.execute("UPDATE schema_info SET version = 99")
+        with self.assertRaisesRegex(OpenShelfError, "version 99"):
             database.connect(self.config)
-        database.initialize(self.config).close()
-        self.assertEqual(self.conn.execute("SELECT COUNT(params) FROM jobs").fetchone()[0], 0)
 
 
 if __name__ == "__main__":

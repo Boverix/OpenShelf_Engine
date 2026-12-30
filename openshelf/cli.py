@@ -4,17 +4,19 @@ import argparse
 import json
 import logging
 import signal
-import sqlite3
 import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from . import __version__, database, engine, jobs, maintenance, progress, resources, service
+from . import __version__, database, engine, jobs, maintenance, migrate, progress, resources, service
 from .api import server as api_server
 from .catalog import fetch, inspector, manifest, registry
 from .config import load_config
 from .errors import OpenShelfError
 from .metadata import deduplicate
+from .p2p import jobs as p2p_jobs
+from .p2p import keys, peers
+from .p2p import server as feed_server
 from .search import Query, document, search
 
 
@@ -147,6 +149,30 @@ def build_parser():
     p = db.add_parser("backup")
     p.add_argument("destination", nargs="?")
     p.add_argument("--keep", type=int, help="keep only this many automatic backups")
+    db.add_parser("import-sqlite", help="copy an old SQLite database into PostgreSQL").add_argument("path")
+
+    peer = commands.add_parser("peer", help="share records with trusted friends").add_subparsers(
+        dest="action", required=True)
+    peer.add_parser("key", help="print this node's public key, to give to friends")
+    p = peer.add_parser("add", help="trust a friend")
+    p.add_argument("name")
+    p.add_argument("url", help="address of the friend's feed")
+    p.add_argument("key", help="the friend's public key, received from them directly")
+    p.add_argument("--priority", type=int, default=0, help="wins over friends with a lower number")
+    peer.add_parser("list")
+    peer.add_parser("publish", help="add your new records to your signed feed")
+    peer.add_parser("sync", help="pull from friends").add_argument("name", nargs="?")
+    p = peer.add_parser("serve", help="serve your feed to friends")
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    peer.add_parser("block").add_argument("name")
+    peer.add_parser("unblock", help="lift a block and reset the score").add_argument("name")
+    peer.add_parser("remove", help="forget a friend and delete their records").add_argument("name")
+    peer.add_parser("report", help="mark friends' records of a document as spam").add_argument(
+        "document_id", type=int)
+    held = peer.add_parser("quarantine", help="records held for review").add_subparsers(dest="decision")
+    held.add_parser("accept").add_argument("held_id", type=int)
+    held.add_parser("reject").add_argument("held_id", type=int)
     return parser
 
 
@@ -175,7 +201,8 @@ def run_jobs(conn, config, job_ids):
             job_id = queue.pop(0)
             kind = jobs.get(conn, job_id)["type"]
             fetching = kind == "fetch"
-            runner = {"fetch": fetch.run_fetch, "import": engine.run_import}.get(kind, maintenance.run)
+            runner = {"fetch": fetch.run_fetch, "import": engine.run_import, "publish": p2p_jobs.run,
+                      "sync": p2p_jobs.run}.get(kind, maintenance.run)
             job = runner(conn, config, job_id, lambda j: live(progress.line(j)), lambda: bool(stop))
             if signal.SIGTERM in stop and job["status"] == jobs.PAUSED:
                 # A service stop or shutdown, not a person: restart it at boot.
@@ -350,7 +377,57 @@ def cmd_api(conn, config, args):
         api_server.serve(config, args.host, args.port, args.allow_remote)
 
 
+def cmd_peer(conn, config, args):
+    action = args.action
+    if action == "key":
+        print(keys.public_key(config))
+    elif action == "add":
+        peers.add(conn, args.name, args.url, args.key, args.priority)
+        print(f"added {args.name}, fingerprint {keys.fingerprint(args.key)}; pull with: openshelf peer sync")
+    elif action == "list":
+        for p in peers.listing(conn):
+            print(safe(f"{p['name']}: {p['level']} (score {p['score']}), {p['records']:,} records, "
+                       f"{p['held']:,} held, last sync {p['last_sync'] or 'never'}, {p['url']}"))
+    elif action == "publish":
+        return run_jobs(conn, config, [p2p_jobs.create(conn, "publish")])
+    elif action == "sync":
+        chosen = ([p2p_jobs.create(conn, "sync", peers.get(conn, args.name)["id"])] if args.name
+                  else p2p_jobs.create_syncs(conn))
+        return run_jobs_all(conn, config, chosen)
+    elif action == "serve":
+        feed_server.serve(config, args.host or config.get("p2p", "host"),
+                          config.get("p2p", "port") if args.port is None else args.port, say)
+    elif action in ("block", "unblock", "remove"):
+        getattr(peers, action)(conn, peers.get(conn, args.name)["id"])
+        print(f"{action}: {args.name}")
+    elif action == "report":
+        print(f"removed {peers.report(conn, args.document_id)} records and reported the sender")
+    elif args.decision:
+        peers.decide(conn, args.held_id, args.decision == "accept")
+        print(f"{args.decision}ed")
+    else:
+        for held in peers.quarantine(conn):
+            print(safe(f"{held['id']}: from {held['peer']}: {held['record']['title']}  ({held['reason']})"))
+
+
+def run_jobs_all(conn, config, job_ids):
+    """Like run_jobs, but one friend being offline does not stop the others."""
+    code = 0
+    for job_id in job_ids:
+        code |= run_jobs(conn, config, [job_id])
+        if jobs.get(conn, job_id)["status"] == jobs.PAUSED:
+            break  # stopped by the operator or a shutdown
+    return code
+
+
 def cmd_database(conn, config, args):
+    if args.action == "import-sqlite":
+        live, throttle = Live(), jobs.Throttle(config.get("progress", "update_interval_seconds"))
+        counts = migrate.import_sqlite(
+            conn, args.path, lambda n: throttle.ready() and live(f"copied {n:,} records"))
+        live.end()
+        print(", ".join(f"{v:,} {k}" for k, v in counts.items()))
+        return
     if args.action == "check":
         return run_jobs(conn, config, [maintenance.create(conn, "check")])
     if args.keep is not None and args.keep < 1:
@@ -366,7 +443,7 @@ def main(argv=None):
         if args.command == "init":
             conn = database.initialize(config)
             registry.sync_sources(conn)
-            print(f"initialized {config.db_path}")
+            print("initialized database {}, schema {}".format(*database.settings(config)))
             return 0
         conn = database.connect(config)
         setup_logging(config)
@@ -375,9 +452,9 @@ def main(argv=None):
             print(json.dumps(document(conn, args.document_id), indent=2, ensure_ascii=False))
             return 0
         handler = {"status": cmd_status, "catalog": cmd_catalog, "search": cmd_search, "jobs": cmd_jobs,
-                   "duplicates": cmd_duplicates, "database": cmd_database, "api": cmd_api}[args.command]
+                   "duplicates": cmd_duplicates, "database": cmd_database, "api": cmd_api, "peer": cmd_peer}[args.command]
         return handler(conn, config, args) or 0
-    except (OpenShelfError, OSError, sqlite3.Error) as exc:
+    except (OpenShelfError, OSError, database.Error) as exc:
         say(f"error: {exc}")
         return 2
     except KeyboardInterrupt:

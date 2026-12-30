@@ -8,7 +8,6 @@ import json
 import logging
 import os
 import re
-import sqlite3
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +16,7 @@ from xml.etree import ElementTree
 
 from .. import jobs, resources
 from ..adapters import get_adapter
+from .. import database
 from ..database import transaction
 from ..errors import OpenShelfError, ResourceError
 from ..importers import detect_format
@@ -167,7 +167,7 @@ class FetchRun:
             return self._finish(jobs.CANCELLED if cancelled else jobs.PAUSED, None)
         except ResourceError as exc:
             return self._finish(jobs.WAITING, str(exc))
-        except (OpenShelfError, OSError, sqlite3.Error, ValueError, ElementTree.ParseError) as exc:
+        except (OpenShelfError, OSError, database.Error, ValueError, ElementTree.ParseError) as exc:
             log.error("fetch job %s failed: %s", self.job_id, exc)
             return self._finish(jobs.FAILED, str(exc))
         except BaseException as exc:

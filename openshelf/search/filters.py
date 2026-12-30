@@ -22,29 +22,30 @@ class Query:
     source: str | None = None
 
 
-def _terms(text):
-    """Quoted prefix terms, so partial words match."""
+def _terms(text, weight=""):
+    """Prefix terms for to_tsquery, so partial words match."""
     words = normalize.key(text).split()
     if not words:
         raise OpenShelfError(f"nothing searchable in {text!r}")
-    return " AND ".join(f'"{w}"*' for w in words)
+    # normalize.key leaves only letters and digits; anything else never reaches to_tsquery.
+    words = ["".join(c for c in w if c.isalnum()) for w in words]
+    return " & ".join(f"{w}:*{weight}" for w in words if w)
 
 
 def compile_query(query):
-    """Return (from_clause, where_clauses, parameters, ranked)."""
+    """Return (where_clauses, parameters, tsquery or None)."""
     match = []
     if query.text:
-        match.append(f"({_terms(query.text)})")
-    for column, value in (("title alt_titles", query.title), ("authors_text", query.author),
-                          ("publisher", query.publisher)):
+        match.append(_terms(query.text))
+    # Weights set by store.rebuild_document: A titles, B authors, C publisher.
+    for weight, value in (("A", query.title), ("B", query.author), ("C", query.publisher)):
         if value:
-            match.append(f"{{{column}}} : ({_terms(value)})")
+            match.append(_terms(value, weight))
     where, parameters = [], []
-    source = "documents d"
-    if match:
-        source = "documents_fts JOIN documents d ON d.id = documents_fts.rowid"
-        where.append("documents_fts MATCH ?")
-        parameters.append(" AND ".join(match))
+    tsquery = " & ".join(match) or None
+    if tsquery:
+        where.append("d.search @@ to_tsquery('simple', ?)")
+        parameters.append(tsquery)
     for scheme, value, check in (("doi", query.doi, identifiers.doi), ("isbn13", query.isbn, identifiers.isbn13),
                                  ("arxiv", query.arxiv, identifiers.arxiv)):
         if value:
@@ -64,4 +65,4 @@ def compile_query(query):
         parameters.append(query.source)
     if not where:
         raise OpenShelfError("give a search term or at least one filter")
-    return source, where, parameters, bool(match)
+    return where, parameters, tsquery

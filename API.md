@@ -38,6 +38,9 @@ curl -H "Authorization: Bearer $(python3 -m openshelf api token)" "http://127.0.
 | GET | `/duplicates` | `limit` |
 | POST | `/duplicates/{id}/merge`, `/reject` | |
 | POST | `/database/backup`, `/database/check` | answer `202` with a job |
+| GET | `/peers`, `/quarantine` | friends are added on the command line only |
+| POST | `/peers/{id}/sync`, `/block`, `/unblock`; `/publish` | |
+| POST | `/quarantine/{id}/accept`, `/reject`; `/documents/{id}/report` | |
 
 Search results and documents include `links`: `[{"url", "access"}]`.
 

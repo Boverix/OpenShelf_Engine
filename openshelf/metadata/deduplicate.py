@@ -82,8 +82,8 @@ def find_match(conn, record):
     if match is None and title and record.authors and record.year:
         first = normalize.surname(record.authors[0]["name"])
         rows = conn.execute(
-            "SELECT id, authors_text FROM documents WHERE norm_title = ? AND year = ? LIMIT 5",
-            (title, record.year))
+            "SELECT id, authors_text FROM documents WHERE md5(norm_title) = md5(?) AND norm_title = ? "
+            "AND year = ? LIMIT 5", (title, title, record.year))
         for row in rows.fetchall():
             other = (row["authors_text"] or "").split("; ")[0]
             if normalize.surname(other) == first:
@@ -102,8 +102,8 @@ def add_candidates(conn, document_id, candidates):
     for other, reason in candidates:
         a, b = sorted((document_id, other))
         conn.execute(
-            "INSERT OR IGNORE INTO duplicate_candidates (document_a, document_b, reason, created_at) "
-            "VALUES (?,?,?,?)", (a, b, reason, now()))
+            "INSERT INTO duplicate_candidates (document_a, document_b, reason, created_at) "
+            "VALUES (?,?,?,?) ON CONFLICT DO NOTHING", (a, b, reason, now()))
 
 
 def pending(conn, limit=50):
@@ -122,7 +122,7 @@ def _candidate(conn, candidate_id):
 
 
 def reject(conn, candidate_id):
-    with transaction(conn):
+    with transaction(conn, exclusive=True):
         _candidate(conn, candidate_id)
         conn.execute("UPDATE duplicate_candidates SET status = 'rejected' WHERE id = ?", (candidate_id,))
 
@@ -131,10 +131,11 @@ def merge(conn, candidate_id):
     """Move everything from the newer document onto the older one."""
     from .store import rebuild_document
 
-    with transaction(conn):
+    with transaction(conn, exclusive=True):
         row = _candidate(conn, candidate_id)
         keep, gone = row["document_a"], row["document_b"]
         snapshot = dict(conn.execute("SELECT * FROM documents WHERE id = ?", (gone,)).fetchone())
+        del snapshot["search"]
         snapshot["source_record_ids"] = [r[0] for r in conn.execute(
             "SELECT id FROM source_records WHERE document_id = ?", (gone,))]
         conn.execute(

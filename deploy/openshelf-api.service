@@ -1,6 +1,6 @@
 [Unit]
 Description=OpenShelf API and web interface
-After=network.target
+After=network.target postgresql.service
 
 [Service]
 User=openshelf
