@@ -176,6 +176,10 @@ class ImportRun:
             with transaction(conn):  # a retry must read the records again
                 conn.execute("DELETE FROM checkpoints WHERE dataset_id = ?", (dataset["id"],))
             return self._finish(jobs.FAILED, "every record failed; wrong source or format?")
+        if dataset["source_id"] in {"libgen", "zlibrary", "custom"}:
+            # Manifests may have been imported before the bibliographic export.
+            from .catalog.torrent_manifests import refresh_candidate_links
+            refresh_candidate_links(conn)
         with transaction(conn):
             jobs.update(conn, self.job_id, stage="complete", done=reader.total_bytes)
             registry.set_dataset(conn, dataset["id"], record_count=number)
