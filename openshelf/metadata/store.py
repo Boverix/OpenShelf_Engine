@@ -13,7 +13,7 @@ from ..database import now
 from . import deduplicate, normalize
 
 FIELDS = ("year", "language", "abstract", "publisher", "journal", "edition", "doc_type")
-CANONICAL_ORDER = ("doi", "isbn13", "arxiv", "iacr", "openalex", "pmid", "gutenberg")
+CANONICAL_ORDER = ("doi", "isbn13", "arxiv", "iacr", "openalex", "pmid", "gutenberg", "openlibrary")
 
 
 def _author_id(conn, name, orcid):

@@ -26,7 +26,8 @@ from .downloader import Client, FetchError, Stopped, discard_partial
 log = logging.getLogger("openshelf.fetch")
 
 OPTIONS = {"file": ("url",), "openalex": ("since", "max_files"), "oai": ("since", "until", "set"),
-           "crossref": ("since", "until", "filter")}
+           "crossref": ("since", "until", "filter"), "openlibrary": ("filter",)}
+OPENLIBRARY_PAGE, OPENLIBRARY_MAX = 500, 50000
 
 
 def slug(text):
@@ -73,6 +74,9 @@ def create_fetch(conn, source_id, then_import=False, **options):
                              "start date or a number of files")
     if kind == "crossref" and not ({"since", "filter"} & set(params)):
         raise OpenShelfError("the Crossref API is not for full crawls; give a start date or a filter")
+
+    if kind == "openlibrary" and "filter" not in params:
+        raise OpenShelfError("give an Open Library search query, for example 'subject:astronomy'")
 
     for row in conn.execute("SELECT id, params FROM jobs WHERE type = 'fetch' AND source_id = ? "
                             "AND status NOT IN (?,?)", (source_id, jobs.COMPLETED, jobs.CANCELLED)).fetchall():
@@ -364,6 +368,24 @@ class FetchRun:
 
         self._paged(name, "jsonl", "jsonl", b"", b"", page)
         return until or self.params["started"]
+
+    def _openlibrary(self):
+        query = self.options["filter"]
+        fields = "key,title,subtitle,author_name,first_publish_year,isbn,language,publisher,ebook_access"
+
+        def page(token):
+            offset = token or 0
+            data = json.loads(self.client.get(self.adapter.fetch_url + "?" + urlencode(
+                {"q": query, "fields": fields, "limit": OPENLIBRARY_PAGE, "offset": offset})))
+            items, total = data["docs"], data["numFound"]
+            if total > OPENLIBRARY_MAX:
+                raise FetchError(f"query matches {total:,} works, above {OPENLIBRARY_MAX:,}; narrow it")
+            body = "".join(json.dumps(item) + "\n" for item in items).encode()
+            reached = offset + len(items)
+            return body, reached if items and reached < total else None, len(items), total
+
+        self._paged(f"search:{query}", "jsonl", "jsonl", b"", b"", page)
+        return self.params["started"]
 
     def _restart(self, name):
         discard_partial(self.partials[-1])

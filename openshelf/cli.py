@@ -99,7 +99,7 @@ def build_parser():
     p.add_argument("--since", help="YYYY-MM-DD, or 'last' to continue the previous fetch")
     p.add_argument("--until", help="YYYY-MM-DD")
     p.add_argument("--set", help="OAI-PMH set")
-    p.add_argument("--filter", help="Crossref filter expression")
+    p.add_argument("--filter", help="Crossref filter expression, or Open Library search query")
     p.add_argument("--max-files", type=int, help="OpenAlex parts to download")
     p.add_argument("--url", help="file to download (custom source)")
     p.add_argument("--import", dest="then_import", action="store_true", help="import what was fetched")
@@ -285,6 +285,8 @@ def cmd_search(conn, config, args):
                    r["doi"] and f"doi:{r['doi']}", r["isbn"] and f"isbn:{r['isbn']}"]
         print(safe("    " + " | ".join(str(d) for d in details if d)))
         print(f"    sources: {', '.join(r['sources'])}")
+        for link in r["links"]:
+            print(safe(f"    find ({link['access']}): {link['url']}"))
 
 
 def cmd_jobs(conn, config, args):

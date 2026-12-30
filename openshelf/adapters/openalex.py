@@ -31,10 +31,13 @@ class OpenAlexAdapter(Adapter):
             authors.append((person.get("display_name"), person.get("orcid") or ""))
         location = raw.get("primary_location") or {}
         pmid = str((raw.get("ids") or {}).get("pmid") or "").rstrip("/").rsplit("/", 1)[-1]
+        oa = raw.get("open_access") or {}
+        free = oa.get("is_oa") and oa.get("oa_url")
         return self.build(
             raw, external_id=work, title=raw.get("title") or raw.get("display_name"), authors=authors,
             ids=[("openalex", work), ("doi", raw.get("doi")), ("pmid", pmid)],
             year=raw.get("publication_year"), language=raw.get("language"),
             abstract=_abstract(raw.get("abstract_inverted_index")),
             journal=(location.get("source") or {}).get("display_name"), doc_type=raw.get("type"),
-            location=location.get("landing_page_url"))
+            location=location.get("landing_page_url"),
+            links=[{"url": str(free), "access": "free"}] if free else [])

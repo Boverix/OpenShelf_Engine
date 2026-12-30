@@ -11,7 +11,7 @@ from ..errors import OpenShelfError
 from . import normalize
 
 # Identifier schemes that name one publication wherever they appear.
-STRONG_SCHEMES = ("arxiv", "openalex", "pmid", "gutenberg", "iacr", "sha256", "md5")
+STRONG_SCHEMES = ("arxiv", "openalex", "pmid", "gutenberg", "iacr", "openlibrary", "sha256", "md5")
 
 
 def _documents_with(conn, scheme, value):

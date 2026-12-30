@@ -39,6 +39,7 @@ python3 -m openshelf search "distributed systems"
 | Catalog inventory and source adapters | done (local files) |
 | Deduplication and unified metadata | done |
 | Offline search, CLI | done |
+| "Where to find it" links from legitimate sources | done; see [CATALOGS](CATALOGS.md) |
 | Fetching datasets (OAI-PMH, Crossref API, OpenAlex snapshot, Gutenberg) | done; see [CATALOGS](CATALOGS.md) for what has been tried against real servers |
 | Downloading books or other documents | never, by design |
 | REST API | done; see [API](API.md) |

@@ -102,6 +102,26 @@ class AdapterTests(EngineCase):
         self.assertEqual(self.load("annas-archive", aa)["imported"], 1)
 
 
+class LinkTests(EngineCase):
+    def test_links_come_only_from_legitimate_sources(self):
+        work = {"key": "/works/OL1W", "title": "Linked Book", "isbn": [ISBN], "ebook_access": "public"}
+        self.load("openlibrary", self.write("o.jsonl", [work]))
+        export = {"id": "x", "title": "Exported Only", "url": "https://pirate.invalid/x", "md5": "a" * 32}
+        self.load("zlibrary", self.write("z.jsonl", [export]))
+        self.load("arxiv", self.write("a.jsonl", [{"id": "2101.00001", "title": "Preprint"}]))
+        self.load("openalex", self.write("oa.jsonl", [{
+            "id": "W1", "title": "Open article", "doi": "10.1000/y",
+            "open_access": {"is_oa": True, "oa_url": "javascript:alert(1)"}}]))
+
+        def links(text):
+            return [(l["access"], l["url"]) for l in search(self.conn, Query(title=text))["results"][0]["links"]]
+
+        self.assertEqual(links("linked"), [("free", "https://openlibrary.org/works/OL1W")])
+        self.assertEqual(links("exported"), [])
+        self.assertEqual(links("preprint"), [("free", "https://arxiv.org/abs/2101.00001")])
+        self.assertEqual(links("open article"), [("info", "https://doi.org/10.1000/y")])
+
+
 class CliTests(EngineCase):
     def run_cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()

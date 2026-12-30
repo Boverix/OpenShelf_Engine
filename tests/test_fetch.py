@@ -183,6 +183,22 @@ class HarvestTests(FetchCase):
         with gzip.open(dataset["path"], "rt") as handle:
             self.assertEqual(sum(1 for _ in handle), 1005)
 
+    def test_openlibrary_search_pages(self):
+        self.point("openlibrary", "/search.json")
+
+        def pages(handler, query):
+            n = int(query["offset"][0])
+            docs = [{"key": f"/works/OL{n}W", "title": f"Book {n}", "ebook_access": "borrowable"}]
+            return 200, {}, json.dumps({"numFound": 2, "docs": docs}).encode()
+
+        Server.routes["/search.json"] = pages
+        job = self.fetch("openlibrary", filter="subject:x")
+        self.assertEqual((job["status"], job["current_record"]), (jobs.COMPLETED, 2), job["message"])
+        with mock.patch.object(fetch, "OPENLIBRARY_MAX", 1):
+            self.assertIn("narrow it", self.fetch("openlibrary", filter="subject:y")["message"])
+        with self.assertRaises(OpenShelfError):
+            fetch.create_fetch(self.conn, "openlibrary")
+
     def test_openalex_selects_new_parts(self):
         self.point("openalex", "/works/")
         files = []

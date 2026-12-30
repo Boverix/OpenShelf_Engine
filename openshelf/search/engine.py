@@ -5,6 +5,7 @@ import zlib
 
 from ..errors import NotFoundError
 from .filters import compile_query
+from .links import where_to_find
 
 
 def _sources(conn, document_id):
@@ -27,7 +28,8 @@ def search(conn, query, limit=20, offset=0, on_tick=None):
             (*parameters, limit, offset)).fetchall()
     finally:
         conn.set_progress_handler(None, 0)
-    return {"total": total, "results": [{**dict(r), "sources": _sources(conn, r["id"])} for r in rows]}
+    return {"total": total, "results": [
+        {**dict(r), "sources": _sources(conn, r["id"]), "links": where_to_find(conn, r["id"])} for r in rows]}
 
 
 def document(conn, document_id):
@@ -38,6 +40,7 @@ def document(conn, document_id):
     result = dict(row)
     result["identifiers"] = [f"{r[0]}:{r[1]}" for r in conn.execute(
         "SELECT DISTINCT scheme, value FROM identifiers WHERE document_id = ? ORDER BY 1, 2", (document_id,))]
+    result["links"] = where_to_find(conn, document_id)
     result["files"] = [dict(r) for r in conn.execute(
         "SELECT source_id, format, size_bytes, md5, sha256, verification FROM files WHERE document_id = ?",
         (document_id,))]

@@ -33,6 +33,8 @@ curl -H "Authorization: Bearer $(python3 -m openshelf api token)" "http://127.0.
 | GET | `/search` | `q`, `title`, `author`, `publisher`, `doi`, `isbn`, `arxiv`, `language`, `type`, `source`, `year`, `year_from`, `year_to`, `limit` (max 100), `offset` |
 | GET | `/documents/{id}` | |
 
+Search results and documents include `links`: `[{"url", "access"}]`.
+
 Request bodies are JSON (`Content-Type: application/json`, up to 64 KiB).
 Errors are `{"error": "..."}` with 400, 401, 403, 404, 405, 409, 413, 415 or 500.
 

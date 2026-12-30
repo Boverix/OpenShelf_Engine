@@ -19,6 +19,10 @@ class Record:
     identifiers: list = field(default_factory=list)  # [(scheme, value)]
     files: list = field(default_factory=list)  # [{"format", "size_bytes", "md5", ...}]
     location: str | None = None
+    links: list = field(default_factory=list)  # [{"url": str, "access": "free"|"borrow"|"info"}]
 
     def as_dict(self):
-        return asdict(self)
+        data = asdict(self)
+        if not data["links"]:  # keeps stored hashes of records without links unchanged
+            del data["links"]
+        return data

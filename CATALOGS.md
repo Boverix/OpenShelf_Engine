@@ -9,6 +9,7 @@ Every adapter reads local files. Some can also fetch them:
 | openalex | snapshot `works` parts | `--since` or `--max-files` required | `--since last` |
 | gutenberg | `pg_catalog.csv.gz` | none | fetch again |
 | custom | a file at `--url` (HTTPS) | `--url` | fetch again |
+| openlibrary | search API results, up to 50,000 works | `--filter "QUERY"` required | fetch again |
 
 `annas-archive`, `zlibrary`, `libgen`, `scimag` and `scihub-refs` have no fetching:
 register exports you are authorized to use.
@@ -35,6 +36,17 @@ synthetic samples**.
 | custom, annas-archive, zlibrary, libgen, scimag, scihub-refs | authorized exports | JSONL, JSON, CSV, TSV, XML | id / md5 / DOI | common field names, file format, size, hashes | the exact export layout varies; unmapped fields remain in the original record. SQL dumps are not read. |
 
 Required configuration: none. `fetch.contact` is optional.
+
+Open Library records are works, not editions: the year is the first publication,
+and language and publisher are kept only when there is just one. Its dump files
+are not read.
+
+## Where to find a work
+
+Search results and documents carry `links`, marked `free`, `borrow` or `info`.
+They are built only from public identifiers (arXiv, IACR, Gutenberg, DOI, ISBN)
+and from OpenAlex open-access and Open Library records. Addresses inside
+operator-supplied exports are never turned into links.
 
 ## Writing an adapter
 
