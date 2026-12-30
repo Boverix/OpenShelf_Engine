@@ -22,7 +22,6 @@ from ..database import transaction
 from ..errors import OpenShelfError, ResourceError
 from ..importers import detect_format, FatalImportError, RecordError
 from ..importers.jsonfile import records as json_records
-from ..metadata.store import upsert_many
 from ..importers.xml import EntityGuard
 from . import inspector, registry
 from .downloader import Client, FetchError, Stopped, discard_partial
