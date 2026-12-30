@@ -5,6 +5,7 @@ import json
 import zlib
 
 from ..adapters import get_adapter
+from .. import database
 from ..database import now
 
 
@@ -37,6 +38,7 @@ def upsert_many(conn, source_id, dataset_id, raw_items):
     outcomes = []
     stamp = now()
     for raw in raw_items:
+        conn.execute("SAVEPOINT torrent_record")
         try:
             record = adapter.normalize(raw)
             if record is None:
@@ -82,5 +84,8 @@ def upsert_many(conn, source_id, dataset_id, raw_items):
                 )
                 outcomes.append("imported")
         except Exception as exc:
+            conn.execute("ROLLBACK TO SAVEPOINT torrent_record")
             outcomes.append(exc)
+        finally:
+            conn.execute("RELEASE SAVEPOINT torrent_record")
     return outcomes
