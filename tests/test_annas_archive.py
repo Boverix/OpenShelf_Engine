@@ -110,7 +110,8 @@ class AnnasArchiveAdapterTests(EngineCase):
         ).fetchone()
         self.assertEqual(json.loads(stored["normalized"])["magnet_link"], raw["magnet_link"])
 
-    def test_btih_is_a_strong_cross_source_identifier(self):
-        self.assertIn("btih", deduplicate.STRONG_SCHEMES)
+    def test_btih_does_not_merge_unrelated_bibliographic_records(self):
+        # A torrent can contain a collection; its hash is not a publication ID.
+        self.assertNotIn("btih", deduplicate.STRONG_SCHEMES)
 
 
