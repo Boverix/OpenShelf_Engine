@@ -5,6 +5,7 @@ operator supplies its HTTPS URL; it never follows magnet links or downloads
 torrent payloads.
 """
 
+import base64
 import re
 from urllib.parse import parse_qs, urlsplit
 
@@ -22,6 +23,10 @@ def _btih(value):
     value = re.sub(r"^urn:btih:", "", value, flags=re.I).strip().lower()
     if not _BTIH.fullmatch(value):
         raise ValueError("btih must be a 40-character hexadecimal or 32-character base32 hash")
+    # Canonicalize both BitTorrent v1 encodings to hexadecimal so the same
+    # info-hash cannot bypass source-level deduplication via base32 notation.
+    if len(value) == 32:
+        value = base64.b32decode(value.upper()).hex()
     return value
 
 
