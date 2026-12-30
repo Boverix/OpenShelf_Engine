@@ -38,6 +38,13 @@ class MigrationTests(EngineCase):
         database.initialize(self.config).close()
         self.assertEqual([r[0] for r in self.conn.execute("SELECT fetched FROM datasets ORDER BY id")], [1, 0])
 
+    def test_version_6_adds_files_md5_index(self):
+        self.conn.execute("DROP INDEX files_md5")
+        self.conn.execute("UPDATE schema_info SET version = 6")
+        database.initialize(self.config).close()
+        self.assertIsNotNone(self.conn.execute("SELECT to_regclass(?)", (f"{self.conn.schema}.files_md5",)).fetchone()[0])
+        self.assertEqual(database.schema_version(self.conn), 7)
+
 
 class TelegramAddressTests(unittest.TestCase):
     def test_ip_addresses_are_removed(self):
