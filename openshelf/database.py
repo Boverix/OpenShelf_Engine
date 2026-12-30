@@ -57,7 +57,7 @@ WHERE d.id IN (SELECT document_id FROM removed)
         torrent_release_id BIGINT PRIMARY KEY REFERENCES torrent_releases(id) ON DELETE CASCADE,
         sha256 TEXT NOT NULL, original BYTEA NOT NULL, file_count INTEGER NOT NULL,
         infohash_verified BOOLEAN NOT NULL, source_name TEXT, imported_at TEXT NOT NULL
-    );",
+    );""",
 }
 
 SCHEMA = """
