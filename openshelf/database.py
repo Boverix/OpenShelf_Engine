@@ -59,7 +59,7 @@ WHERE d.id IN (SELECT document_id FROM removed)
         infohash_verified BOOLEAN NOT NULL, source_name TEXT, imported_at TEXT NOT NULL
     );""",
     6: "CREATE INDEX IF NOT EXISTS files_md5 ON files(md5) WHERE md5 IS NOT NULL;",
-
+}
 
 SCHEMA = """
 CREATE SEQUENCE record_changes;
