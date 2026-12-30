@@ -20,15 +20,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-from .. import __version__, database, jobs, service
+from .. import __version__, database, jobs, maintenance, service
+from ..adapters import get_adapter
 from ..catalog import fetch, inspector, registry
 from ..errors import NotFoundError, OpenShelfError
+from ..metadata import deduplicate
 from ..search import Query, document, search
 
 log = logging.getLogger("openshelf.api")
 
 MAX_BODY = 64 * 1024
 MAX_LIMIT = 100
+WEB = Path(__file__).resolve().parent.parent / "web"
+# The interface holds no data; it asks for the token and calls the API with it.
+STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/style.css": ("style.css", "text/css")}
+CONTENT_POLICY = "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 
 class ApiError(Exception):
@@ -85,6 +92,9 @@ class Api:
             ("POST", r"/jobs/(\d{1,12})/(pause|cancel|resume)", self.job_action),
             ("GET", r"/search", self.search),
             ("GET", r"/documents/(\d{1,12})", self.document),
+            ("GET", r"/duplicates", self.duplicates),
+            ("POST", r"/duplicates/(\d{1,12})/(merge|reject)", self.decide),
+            ("POST", r"/database/(backup|check)", self.maintain),
         )]
 
     # --- processes ----------------------------------------------------
@@ -121,7 +131,12 @@ class Api:
         source = next((s for s in registry.list_sources(conn) if s["id"] == groups[0]), None)
         if source is None:
             raise ApiError(404, f"unknown source {groups[0]!r}")
-        return 200, {**source, "dataset_list": registry.datasets(conn, source["id"])}
+        kind = get_adapter(source["id"]).fetch_kind
+        # "url" is command line only, so a source that needs one has no fetch here.
+        options = [o for o in fetch.OPTIONS.get(kind, ()) if o != "url"]
+        fetchable = bool(kind) and (kind != "file" or bool(get_adapter(source["id"]).fetch_url))
+        return 200, {**source, "dataset_list": registry.datasets(conn, source["id"]),
+                     "fetch_options": options if fetchable else None}
 
     def register(self, conn, groups, query, body):
         body = fields(body, source=str, file=str, name=str, version=str, format=str, sha256=str)
@@ -160,7 +175,22 @@ class Api:
         job = jobs.get(conn, job_id)
         if job["status"] not in jobs.RESUMABLE:
             raise ApiError(409, f"job {job_id} is {job['status']}")
-        self.spawn("catalog", "resume", str(job_id))
+        self.spawn("jobs", "run", str(job_id))
+
+    def maintain(self, conn, groups, query, body):
+        fields(body)
+        job_id = maintenance.create(conn, groups[0])
+        self.start(conn, job_id)
+        return 202, {"job_id": job_id}
+
+    def duplicates(self, conn, groups, query, body):
+        return 200, {"candidates": deduplicate.pending(conn, _integer(query, "limit", 50, 1, MAX_LIMIT))}
+
+    def decide(self, conn, groups, query, body):
+        candidate, choice = int(groups[0]), groups[1]
+        fields(body)
+        (deduplicate.merge if choice == "merge" else deduplicate.reject)(conn, candidate)
+        return 200, {"id": candidate, "result": choice}
 
     def job_list(self, conn, groups, query, body):
         return 200, {"jobs": jobs.list_jobs(conn, _integer(query, "limit", 20, 1, MAX_LIMIT))}
@@ -235,6 +265,10 @@ class Handler(BaseHTTPRequestHandler):
             parts = urlsplit(self.path)
             if method == "GET" and parts.path == "/health":
                 return self.reply(200, {"status": "ok", "version": __version__})
+            if method == "GET" and parts.path in STATIC:
+                name, kind = STATIC[parts.path]
+                return self.send(200, (WEB / name).read_bytes(), f"{kind}; charset=utf-8",
+                                 {"Content-Security-Policy": CONTENT_POLICY, "Referrer-Policy": "no-referrer"})
             supplied = self.headers.get("Authorization", "").encode("latin-1", "replace")
             if not hmac.compare_digest(supplied, f"Bearer {api.token}".encode()):
                 return self.reply(401, {"error": "missing or wrong bearer token"},
@@ -289,8 +323,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, data, headers=()):
         payload = json.dumps(data, ensure_ascii=False).encode("utf-8", "replace")
+        self.send(status, payload, "application/json; charset=utf-8", headers)
+
+    def send(self, status, payload, content_type, headers=()):
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")

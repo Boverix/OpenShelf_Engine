@@ -89,7 +89,13 @@ def parse_simple_yaml(text):
         value = value.strip()
         if value.startswith("#"):
             value = ""
-        elif value[:1] not in ("'", '"'):
+        elif value[:1] in ("'", '"'):
+            # A quoted value may be followed by a comment; "#" inside it is text.
+            end = value.find(value[0], 1)
+            rest = value[end + 1:].strip() if end > 0 else ""
+            if end > 0 and (not rest or rest.startswith("#")):
+                value = value[: end + 1]
+        else:
             value = value.split(" #", 1)[0].strip()
         parent = stack[-1][1]
         if value:

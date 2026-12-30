@@ -23,7 +23,7 @@ reserve 20 GB.
 | 5 | Search | done |
 | 6 | Download manager | dropped: OpenShelf must not download documents |
 | 7 | REST API (stdlib server, polling, authentication) | done; no `/downloads` |
-| 8 | Web UI and Telegram bot | pending |
-| 9 | systemd, automated backups, security review | pending |
+| 8 | Web UI and Telegram bot | web UI done; Telegram pending |
+| 9 | systemd, automated backups, security review | services and backups done; review pending |
 
 OpenShelf never downloads documents. Only catalog metadata is fetched.

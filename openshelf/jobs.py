@@ -14,6 +14,9 @@ ACTIVE = (QUEUED, RUNNING, VERIFYING)
 RESUMABLE = (PENDING, PAUSED, FAILED, WAITING)
 FINISHED = (COMPLETED, FAILED, CANCELLED)
 
+# Message of a job stopped by a crash or shutdown rather than by a person.
+INTERRUPTED = "interrupted; resume to continue"
+
 
 def create(conn, job_type, source_id=None, dataset_id=None, stage=None):
     stamp = now()
@@ -56,6 +59,12 @@ def claim(conn, job_id):
         update(conn, job_id, status=QUEUED, requested_action=None, message=None, eta_seconds=None)
 
 
+def interrupted(conn):
+    """Ids of jobs to restart after a reboot, oldest first."""
+    return [r[0] for r in conn.execute(
+        "SELECT id FROM jobs WHERE status = ? AND message = ? ORDER BY id", (PAUSED, INTERRUPTED))]
+
+
 def request(conn, job_id, action):
     """Ask a job to 'pause' or 'cancel'. Idle jobs change state immediately."""
     with transaction(conn):
@@ -66,7 +75,7 @@ def request(conn, job_id, action):
             update(conn, job_id, requested_action=action)
             return f"{action} requested; job {job_id} stops after its current batch"
         state = PAUSED if action == "pause" else CANCELLED
-        update(conn, job_id, status=state, requested_action=None)
+        update(conn, job_id, status=state, requested_action=None, message=None)
         return f"job {job_id} is {state}"
 
 
@@ -98,9 +107,9 @@ class ImportLock:
 
 
 def recover_interrupted(conn, config):
-    """Mark import and fetch jobs orphaned by a dead process as PAUSED."""
+    """Mark jobs orphaned by a dead process as PAUSED."""
     recovered = 0
-    for job_type in ("import", "fetch"):
+    for job_type in ("import", "fetch", "backup", "check"):
         lock = ImportLock(config, f"{job_type}.lock")
         if not lock.acquire():
             continue
@@ -108,9 +117,9 @@ def recover_interrupted(conn, config):
             with transaction(conn):
                 recovered += conn.execute(
                     "UPDATE jobs SET status = ?, requested_action = NULL, "
-                    "message = 'interrupted; resume to continue', updated_at = ? "
+                    "message = ?, updated_at = ? "
                     "WHERE type = ? AND status IN (?,?,?)",
-                    (PAUSED, now(), job_type, *ACTIVE),
+                    (PAUSED, INTERRUPTED, now(), job_type, *ACTIVE),
                 ).rowcount
         finally:
             lock.release()

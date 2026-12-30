@@ -43,8 +43,9 @@ python3 -m openshelf search "distributed systems"
 | Fetching datasets (OAI-PMH, Crossref API, OpenAlex snapshot, Gutenberg) | done; see [CATALOGS](CATALOGS.md) for what has been tried against real servers |
 | Downloading books or other documents | never, by design |
 | REST API | done; see [API](API.md) |
-| Web UI, Telegram | not yet |
-| systemd units, scheduled backups | not yet |
+| Web interface | done; run `api serve` and open it in a browser |
+| systemd services, scheduled backups | done; see [OPERATIONS](OPERATIONS.md) |
+| Telegram bot | not yet |
 
 Fetch a source's catalog metadata and import it in one step:
 

@@ -41,7 +41,7 @@ def report(job, source=None, dataset=None):
         ("Catalog", source),
         ("Dataset", dataset),
         ("Stage", job["stage"]),
-        ("Progress", None if percent is None else f"{percent:.1f}% of " + ("input bytes" if job["type"] == "import" else "download")),
+        ("Progress", None if percent is None else f"{percent:.1f}%" + (" of input bytes" if job["type"] == "import" else "")),
     ]
     if job["type"] == "import":
         rows += [

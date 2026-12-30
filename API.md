@@ -8,6 +8,9 @@ python3 -m openshelf api serve
 python3 -m openshelf api token
 ```
 
+The web interface is served at `/`; it asks for the token, keeps it for the
+browser tab only, and uses the endpoints below.
+
 Listens on `127.0.0.1:8750` (`api.host`, `api.port`). Every endpoint except
 `/health` needs `Authorization: Bearer <token>`. The token comes from
 `OPENSHELF_API_TOKEN`, else `api.token_file`, created on first start with owner
@@ -32,6 +35,9 @@ curl -H "Authorization: Bearer $(python3 -m openshelf api token)" "http://127.0.
 | POST | `/jobs/{id}/pause`, `/resume`, `/cancel` | |
 | GET | `/search` | `q`, `title`, `author`, `publisher`, `doi`, `isbn`, `arxiv`, `language`, `type`, `source`, `year`, `year_from`, `year_to`, `limit` (max 100), `offset` |
 | GET | `/documents/{id}` | |
+| GET | `/duplicates` | `limit` |
+| POST | `/duplicates/{id}/merge`, `/reject` | |
+| POST | `/database/backup`, `/database/check` | answer `202` with a job |
 
 Search results and documents include `links`: `[{"url", "access"}]`.
 

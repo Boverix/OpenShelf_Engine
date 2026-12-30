@@ -15,3 +15,6 @@ openshelf = "openshelf.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["openshelf*"]
+
+[tool.setuptools.package-data]
+openshelf = ["web/*"]

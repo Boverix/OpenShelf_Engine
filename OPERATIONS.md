@@ -1,5 +1,31 @@
 # Operations
 
+## Services (after `deploy/install.sh`)
+
+| Unit | Does |
+|---|---|
+| openshelf-api | web interface and API |
+| openshelf-resume | at boot, restarts jobs stopped by a shutdown or crash (not ones you paused) |
+| openshelf-backup.timer | daily backup, keeps 7 |
+| openshelf-check.timer | weekly integrity check; waits for imports |
+| openshelf-monitor.timer | hourly; fails below the disk reserve or near the database limit |
+
+```bash
+systemctl --failed
+```
+
+```bash
+journalctl -u openshelf-backup -u openshelf-check -u openshelf-monitor
+```
+
+Run commands by hand as the service user:
+
+```bash
+cd /var/lib/openshelf && sudo -u openshelf env PYTHONPATH=/opt/openshelf python3 -m openshelf status
+```
+
+Backups stay on the same disk. Copy them elsewhere to survive a disk failure.
+
 **Backup** (safe during an import; writes a consistent snapshot):
 
 ```bash
@@ -23,5 +49,5 @@ records. The full works snapshot is about 465 million: select with `--since`.
 **Upgrading**: after updating the code, run `openshelf init` once to migrate the
 database (back it up first).
 
-Backups are not rotated; delete old ones yourself. Keep the database on a local
+`--keep N` removes older automatically named backups. Keep the database on a local
 disk, not a network share.

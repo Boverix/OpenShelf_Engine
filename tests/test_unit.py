@@ -1,6 +1,7 @@
 import unittest
+from pathlib import Path
 
-from openshelf.config import parse_simple_yaml
+from openshelf.config import load_config, parse_simple_yaml
 from openshelf.errors import OpenShelfError
 from openshelf.metadata import identifiers, normalize
 
@@ -31,6 +32,14 @@ class YamlTests(unittest.TestCase):
     def test_nested_and_comments(self):
         data = parse_simple_yaml("# c\na:\n  b: 5  # five\n  c: 'x # y'\n  d: true\n")
         self.assertEqual(data, {"a": {"b": 5, "c": "x # y", "d": True}})
+
+    def test_quoted_value_with_comment(self):
+        data = parse_simple_yaml('a:\n  b: ""   # empty\n  c: "x # y"  # z\n')
+        self.assertEqual(data, {"a": {"b": "", "c": "x # y"}})
+
+    def test_shipped_configuration_loads(self):
+        config = load_config(Path(__file__).resolve().parent.parent / "config.yaml")
+        self.assertEqual(config.get("fetch", "contact"), "")
 
     def test_rejects_unsupported(self):
         for text in ("a:\n  - 1\n", "a: [1]\n", "  a: 1\n"):

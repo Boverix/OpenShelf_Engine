@@ -79,6 +79,25 @@ class ApiTests(EngineCase):
         self.assertEqual(self.call("POST", f"/jobs/{job_id}/resume")[0], 202)
         self.assertEqual(self.wait_for(job_id)["imported"], 5)
 
+    def test_interface_duplicates_and_maintenance(self):
+        base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        for path, kind in (("/", "text/html"), ("/app.js", "text/javascript"), ("/style.css", "text/css")):
+            with urllib.request.urlopen(base + path) as response:
+                self.assertTrue(response.headers["Content-Type"].startswith(kind))
+                self.assertIn("default-src 'self'", response.headers["Content-Security-Policy"])
+        for name in ("a", "b"):
+            path = self.write(f"{name}.jsonl", [{"id": name, "title": "Twin", "author": "A B", "year": 1900}])
+            self.load("custom", path)
+        candidate = self.call("GET", "/duplicates")[1]["candidates"][0]
+        self.assertEqual(self.call("POST", f"/duplicates/{candidate['id']}/merge", {})[0], 200)
+        self.assertEqual(self.call("GET", "/duplicates")[1]["candidates"], [])
+        for name in ("backup", "check"):
+            status, started = self.call("POST", f"/database/{name}", {})
+            self.assertEqual(status, 202, started)
+            self.wait_for(started["job_id"])
+        self.assertEqual(self.call("GET", "/catalogs/openlibrary")[1]["fetch_options"], ["filter"])
+        self.assertIsNone(self.call("GET", "/catalogs/zlibrary")[1]["fetch_options"])
+
     def test_authentication(self):
         self.assertEqual(self.call("GET", "/health", token="wrong")[0], 200)
         for token in ("wrong", self.token + "x", "é"):

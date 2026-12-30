@@ -139,7 +139,7 @@ class CliTests(EngineCase):
             code, output = self.run_cli(*argv)
             self.assertEqual(code, 0, f"{argv}: {output}")
         self.assertTrue((self.dir / "copy.db").is_file())
-        self.assertEqual(self.run_cli("database", "backup", "copy.db")[0], 2)
+        self.assertEqual(self.run_cli("database", "backup", "copy.db")[0], 1)
         self.assertEqual(self.run_cli("catalog", "pause", "1")[0], 2)
         self.assertEqual(self.run_cli("catalog", "import", "nope")[0], 2)
         self.assertEqual(jobs.get(self.conn, 1)["status"], jobs.COMPLETED)

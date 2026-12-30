@@ -1,0 +1,16 @@
+[Unit]
+Description=Check the OpenShelf database
+
+[Service]
+Type=oneshot
+User=openshelf
+Group=openshelf
+WorkingDirectory=/var/lib/openshelf
+Environment=PYTHONPATH=/opt/openshelf
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/openshelf
+UMask=0027
+ExecStart=/usr/bin/python3 -m openshelf --config /var/lib/openshelf/config.yaml database check

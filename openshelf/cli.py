@@ -9,7 +9,7 @@ import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from . import __version__, database, engine, jobs, progress, resources, service
+from . import __version__, database, engine, jobs, maintenance, progress, resources, service
 from .api import server as api_server
 from .catalog import fetch, inspector, manifest, registry
 from .config import load_config
@@ -67,7 +67,8 @@ def build_parser():
     commands = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     commands.add_parser("init", help="create directories and the database")
-    commands.add_parser("status", help="show engine, disk and job status")
+    p = commands.add_parser("status", help="show engine, disk and job status")
+    p.add_argument("--check", action="store_true", help="fail when disk or database limits are close")
 
     catalog = commands.add_parser("catalog", help="inventory and imports").add_subparsers(
         dest="action", required=True)
@@ -125,6 +126,8 @@ def build_parser():
     job.add_parser("list")
     job.add_parser("status").add_argument("job_id", type=int)
     job.add_parser("errors").add_argument("job_id", type=int)
+    job.add_parser("run", help="run or resume any job").add_argument("job_id", type=int)
+    job.add_parser("resume-interrupted", help="restart jobs stopped by a crash or shutdown")
 
     dup = commands.add_parser("duplicates", help="review possible duplicates").add_subparsers(
         dest="action", required=True)
@@ -143,6 +146,7 @@ def build_parser():
     db.add_parser("check")
     p = db.add_parser("backup")
     p.add_argument("destination", nargs="?")
+    p.add_argument("--keep", type=int, help="keep only this many automatic backups")
     return parser
 
 
@@ -169,9 +173,14 @@ def run_jobs(conn, config, job_ids):
         queue = list(job_ids)
         while queue:
             job_id = queue.pop(0)
-            fetching = jobs.get(conn, job_id)["type"] == "fetch"
-            runner = fetch.run_fetch if fetching else engine.run_import
+            kind = jobs.get(conn, job_id)["type"]
+            fetching = kind == "fetch"
+            runner = {"fetch": fetch.run_fetch, "import": engine.run_import}.get(kind, maintenance.run)
             job = runner(conn, config, job_id, lambda j: live(progress.line(j)), lambda: bool(stop))
+            if signal.SIGTERM in stop and job["status"] == jobs.PAUSED:
+                # A service stop or shutdown, not a person: restart it at boot.
+                with database.transaction(conn):
+                    jobs.update(conn, job_id, message=jobs.INTERRUPTED)
             live.end()
             say(f"job {job_id}: {job['status']}" + (f" - {safe(job['message'])}" if job["message"] else ""))
             if job["status"] != jobs.COMPLETED:
@@ -201,6 +210,15 @@ def cmd_status(conn, config, args):
           + ("  WARNING: below reserve" if s["below_reserve"] else ""))
     for job in s["active_jobs"]:
         print(progress.line(job))
+    if args.check:
+        problems = []
+        if s["below_reserve"]:
+            problems.append("free disk is below the reserve")
+        if s["database_gb"] > 0.9 * s["max_database_gb"]:
+            problems.append("database is above 90% of its limit")
+        if problems:
+            say("warning: " + "; ".join(problems))
+            return 1
 
 
 def cmd_catalog(conn, config, args):
@@ -290,6 +308,10 @@ def cmd_search(conn, config, args):
 
 
 def cmd_jobs(conn, config, args):
+    if args.action == "run":
+        return run_jobs(conn, config, [args.job_id])
+    if args.action == "resume-interrupted":
+        return run_jobs(conn, config, jobs.interrupted(conn))
     if args.action == "list":
         for job in jobs.list_jobs(conn):
             print(progress.line(job))
@@ -330,19 +352,10 @@ def cmd_api(conn, config, args):
 
 def cmd_database(conn, config, args):
     if args.action == "check":
-        say("checking database integrity (this can take several minutes)...")
-        problems = database.check(conn)
-        print("\n".join(problems) if problems else "database OK")
-        return 1 if problems else 0
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    destination = (config.base_dir / args.destination if args.destination
-                   else config.path("storage", "backup_dir") / f"openshelf-{stamp}.db")
-    if destination.exists():
-        raise OpenShelfError(f"refusing to overwrite {destination}")
-    resources.require_space(config, destination.parent, resources.database_bytes(config))
-    update = byte_progress("backup", config.get("progress", "update_interval_seconds"))
-    database.backup(conn, destination, lambda status, remaining, total: update(total - remaining, total))
-    print(f"backup written to {destination}")
+        return run_jobs(conn, config, [maintenance.create(conn, "check")])
+    if args.keep is not None and args.keep < 1:
+        raise OpenShelfError("--keep must be at least 1")
+    return run_jobs(conn, config, [maintenance.create(conn, "backup", args.destination, args.keep)])
 
 
 def main(argv=None):

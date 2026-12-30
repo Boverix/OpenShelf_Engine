@@ -19,5 +19,20 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/openshelf init
 ```
 
+## As services
+
+```bash
+sudo deploy/install.sh
+```
+
+It creates the `openshelf` user, copies the code to `/opt/openshelf`, keeps data
+and `config.yaml` in `/var/lib/openshelf` and starts the web interface on
+`http://127.0.0.1:8750`. Run it again after updating the code. From another
+machine, use an SSH tunnel:
+
+```bash
+ssh -L 8750:127.0.0.1:8750 user@your-server
+```
+
 The default configuration keeps 20 GB of disk free; on a smaller test machine
 lower `storage.reserve_gb`.
