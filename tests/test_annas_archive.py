@@ -1,7 +1,10 @@
+import io
 import json
 import unittest
+from unittest.mock import patch
 
 from openshelf.adapters import get_adapter
+from openshelf.catalog.fetch import FetchRun, create_fetch
 from openshelf.metadata import deduplicate
 
 from .support import EngineCase
@@ -67,6 +70,43 @@ class AnnasArchiveAdapterTests(EngineCase):
     def test_rejects_malformed_btih(self):
         with self.assertRaises(ValueError):
             self.adapter.normalize({"display_name": "Bad hash", "btih": "not-a-btih"})
+
+
+    def test_fetch_streams_into_database_without_local_json_copy(self):
+        raw = {
+            "display_name": "Streamed title",
+            "btih": "0123456789abcdef0123456789abcdef01234567",
+            "magnet_link": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+        }
+        body = json.dumps([raw]).encode()
+
+        class Response(io.BytesIO):
+            headers = {"ETag": '"feed-version-1"', "Content-Length": str(len(body))}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        job_id = create_fetch(
+            self.conn, "annas-archive",
+            url="https://annas-archive.gl/dyn/torrents.json",
+        )
+        with patch("openshelf.catalog.fetch.Client.open", return_value=Response(body)):
+            result = FetchRun(self.conn, self.config, job_id).run()
+
+        self.assertEqual(result["status"], "completed")
+        dataset = self.conn.execute(
+            "SELECT path, format, status FROM datasets WHERE source_id = 'annas-archive'"
+        ).fetchone()
+        self.assertIsNone(dataset["path"])
+        self.assertEqual(dataset["format"], "json")
+        self.assertEqual(dataset["status"], "imported")
+        stored = self.conn.execute(
+            "SELECT normalized FROM source_records WHERE source_id = 'annas-archive'"
+        ).fetchone()
+        self.assertEqual(json.loads(stored["normalized"])["magnet_link"], raw["magnet_link"])
 
     def test_btih_is_a_strong_cross_source_identifier(self):
         self.assertIn("btih", deduplicate.STRONG_SCHEMES)
