@@ -74,9 +74,13 @@ class CustomAdapter(Adapter):
         for name, length in (("md5", 32), ("sha256", 64)):
             if entry[name] and not re.fullmatch(rf"[0-9a-f]{{{length}}}", entry[name]):
                 entry[name] = None
+        external_id = scalar("external_id")
+        source_ids = []
+        if self.source_id == "zlibrary" and external_id:
+            source_ids.append(("zlibrary", external_id))
         return self.build(
-            raw, external_id=scalar("external_id"), title=scalar("title"), authors=authors,
-            ids=[("doi", scalar("doi")), *[("isbn13", i) for i in isbns]],
+            raw, external_id=external_id, title=scalar("title"), authors=authors,
+            ids=[("doi", scalar("doi")), *[("isbn13", i) for i in isbns], *source_ids],
             files=[entry], year=scalar("year"), language=scalar("language"),
             publisher=scalar("publisher"), journal=scalar("journal"), edition=scalar("edition"),
             abstract=scalar("abstract"), doc_type=scalar("doc_type") or self.default_type)
