@@ -84,7 +84,8 @@ python3 -m openshelf catalog torrent search --document-id <document-id>
 ```
 
 The importer parses bencode with size/depth limits, calculates the v1 infohash from the exact raw `info` dictionary, and accepts only a manifest whose BTIH already exists in `torrent_releases`. The compressed manifest is cached in `torrent_manifests`; its file listing is indexed in `torrent_files`. MD5 strings found in filenames are only candidates. Exact matches against MD5 values in bibliographic `files` create `document_torrent_links` with method `md5_filename_candidate` and verification `unverified`; OpenShelf does not claim that the actual payload has been hash-verified. No payload is downloaded or extracted.
-\n## Torrent metadata and cross-source matching
+
+## Torrent metadata and cross-source matching
 
 Anna's Archive torrent entries are stored in `torrent_releases`, keyed by source identity and indexed by canonical BTIH. The magnet URI is a first-class `magnet_link` column as well as part of the normalized/original payload. Manifest-derived file entries belong in `torrent_files`; candidate document matches belong in `document_torrent_links` and must record the matching method and verification state. An MD5 extracted from a manifest filename is only a candidate until the file content is verified; the manifest importer records such links as unverified.
 
