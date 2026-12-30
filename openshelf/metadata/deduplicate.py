@@ -141,6 +141,27 @@ def merge(conn, candidate_id):
         conn.execute(
             "INSERT INTO merge_history (kept_document, merged_document, snapshot, merged_at) VALUES (?,?,?,?)",
             (keep, gone, json.dumps(snapshot), now()))
+        # Preserve torrent associations while coalescing duplicate links.
+        conn.execute(
+            "UPDATE document_torrent_links kept SET "
+            "file_aacid = COALESCE(kept.file_aacid, gone.file_aacid), "
+            "match_method = CASE WHEN gone.verification = 'verified' "
+            "AND kept.verification != 'verified' THEN gone.match_method ELSE kept.match_method END, "
+            "confidence = COALESCE(kept.confidence, gone.confidence), "
+            "verification = CASE WHEN kept.verification = 'verified' OR gone.verification = 'verified' "
+            "THEN 'verified' ELSE kept.verification END, "
+            "created_at = LEAST(kept.created_at, gone.created_at) "
+            "FROM document_torrent_links gone WHERE kept.document_id = ? AND gone.document_id = ? "
+            "AND kept.torrent_file_id = gone.torrent_file_id",
+            (keep, gone),
+        )
+        conn.execute(
+            "UPDATE document_torrent_links l SET document_id = ? WHERE l.document_id = ? "
+            "AND NOT EXISTS (SELECT 1 FROM document_torrent_links k "
+            "WHERE k.document_id = ? AND k.torrent_file_id = l.torrent_file_id)",
+            (keep, gone, keep),
+        )
+        conn.execute("DELETE FROM document_torrent_links WHERE document_id = ?", (gone,))
         for table in ("source_records", "identifiers", "files"):
             conn.execute(f"UPDATE {table} SET document_id = ? WHERE document_id = ?", (keep, gone))
         conn.execute("DELETE FROM documents WHERE id = ?", (gone,))  # cascades candidates
