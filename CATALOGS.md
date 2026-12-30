@@ -9,7 +9,7 @@ Most adapters can import local files; some also fetch source data. Anna's Archiv
 | openalex | snapshot `works` parts | `--since` or `--max-files` required | `--since last` |
 | gutenberg | `pg_catalog.csv.gz` | none | fetch again |
 | custom | a file at `--url` (HTTPS) | `--url` | fetch again |
-| annas-archive | HTTPS JSON array streamed into PostgreSQL | `--url` | fetch again; resume from checkpoint |
+| annas-archive | HTTPS JSON array streamed into PostgreSQL torrent tables | `--url` | fetch again; resume from checkpoint |
 | openlibrary | search API results, up to 50,000 works | `--filter "QUERY"` required | fetch again |
 
 `zlibrary`, `libgen`, `scimag` and `scihub-refs` are registered metadata adapters for local exports you are authorized to use. They do not scrape live websites or fetch remote catalogs; register an authorized export with `catalog inspect/register`, then import it. Z-Library IDs are retained as source identifiers; LibGen MD5 values are retained as file hashes so they can later be matched to torrent manifest entries. Anna's Archive accepts a user-supplied
