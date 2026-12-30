@@ -13,21 +13,57 @@ def _sources(conn, document_id):
         "SELECT DISTINCT source_id FROM source_records WHERE document_id = ? ORDER BY source_id", (document_id,))]
 
 
+COLUMNS = "d.id, d.title, d.authors_text, d.year, d.language, d.doc_type, d.doi, d.isbn"
+# How many of the best matches get the second, more expensive, scoring.
+RERANK = 1000
+
+
+def _ranked(conn, condition, parameters, ranking, limit, offset):
+    """Best matches first, in two stages so that broad queries stay affordable.
+
+    Stage one scores every match by word weight relative to document length,
+    with an exact title on top. Stage two reorders only the first RERANK of
+    them, rewarding whole words, all words in the title, and the phrase. Later
+    pages keep the stage-one order, so no result is repeated or skipped.
+    """
+    first = "ts_rank(d.search, to_tsquery('simple', ?), 1)"
+    first_parameters = [ranking.prefix]
+    if ranking.whole:
+        first += " + (d.norm_title = ?)::int * 4"
+        first_parameters.append(ranking.whole)
+    matches = f"SELECT {COLUMNS}, d.search, {first} AS score FROM documents d WHERE {condition} " \
+              "ORDER BY score DESC, d.id LIMIT ? OFFSET ?"
+    rows = []
+    if offset < RERANK:
+        second, second_parameters = "score + ts_rank(d.search, to_tsquery('simple', ?), 1)", [ranking.exact]
+        for tsquery in (ranking.title, ranking.phrase):
+            if tsquery:
+                second += " + (d.search @@ to_tsquery('simple', ?))::int"
+                second_parameters.append(tsquery)
+        rows = conn.execute(
+            f"SELECT {COLUMNS} FROM ({matches}) d ORDER BY {second} DESC, d.id LIMIT ? OFFSET ?",
+            (*first_parameters, *parameters, RERANK, 0, *second_parameters, limit, offset)).fetchall()
+    if offset + limit > RERANK:
+        start = max(offset, RERANK)
+        rows += conn.execute(
+            f"SELECT {COLUMNS} FROM ({matches}) d ORDER BY score DESC, d.id",
+            (*first_parameters, *parameters, offset + limit - start, start)).fetchall()
+    return rows
+
+
 def search(conn, query, limit=20, offset=0, on_tick=None):
     """Return {'total', 'results'}. on_tick is called before the database is queried."""
-    where, parameters, tsquery = compile_query(query)
+    where, parameters, ranking = compile_query(query)
     condition = " AND ".join(where)
-    if tsquery:
-        order, ordering = "ts_rank(d.search, to_tsquery('simple', ?)) DESC, d.id", [tsquery]
-    else:
-        order, ordering = "d.year DESC NULLS LAST, d.id", []
     if on_tick:
         on_tick()
     total = conn.execute(f"SELECT COUNT(*) FROM documents d WHERE {condition}", parameters).fetchone()[0]
-    rows = conn.execute(
-        f"SELECT d.id, d.title, d.authors_text, d.year, d.language, d.doc_type, d.doi, d.isbn "
-        f"FROM documents d WHERE {condition} ORDER BY {order} LIMIT ? OFFSET ?",
-        (*parameters, *ordering, limit, offset)).fetchall()
+    if ranking:
+        rows = _ranked(conn, condition, parameters, ranking, limit, offset)
+    else:
+        rows = conn.execute(
+            f"SELECT {COLUMNS} FROM documents d WHERE {condition} "
+            "ORDER BY d.year DESC NULLS LAST, d.id LIMIT ? OFFSET ?", (*parameters, limit, offset)).fetchall()
     return {"total": total, "results": [
         {**dict(r), "sources": _sources(conn, r["id"]), "links": where_to_find(conn, r["id"])} for r in rows]}
 

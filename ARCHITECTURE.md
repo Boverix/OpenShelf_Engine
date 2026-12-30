@@ -36,6 +36,13 @@ matches, and same title + first author surname + year.
 `p2p/` (sharing with friends, see [P2P](P2P.md)) sits beside the engine and
 writes records through the same `metadata/store.py`.
 
+## Ranking
+
+All query words must match. The 1,000 best matches by word weight relative to
+document length (an exact title first) are then reordered, rewarding whole
+words, every word in the title, and the words as a phrase. Word rarity weighting
+was tried on 22,199 real records and did not help.
+
 ## Writing
 
 `store.upsert_many` writes a batch's unmatched records with a few statements;
