@@ -61,6 +61,7 @@ class TorrentManifestTests(EngineCase):
         link = self.conn.execute("SELECT * FROM document_torrent_links").fetchone()
         self.assertEqual(link["match_method"], "md5_filename_candidate")
         self.assertEqual(link["verification"], "unverified")
+        self.assertIsNone(link["confidence"])
         cached = self.conn.execute("SELECT * FROM torrent_manifests").fetchone()
         self.assertEqual(cached["sha256"], hashlib.sha256(self.manifest).hexdigest())
         self.assertEqual(zlib.decompress(bytes(cached["original"])), self.manifest)
