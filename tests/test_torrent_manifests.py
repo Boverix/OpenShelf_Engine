@@ -92,6 +92,18 @@ class TorrentManifestTests(EngineCase):
         self.assertEqual(file["path"], "collection/books/" + self.md5 + ".pdf")
         self.assertEqual(file["md5_candidate"], self.md5)
 
+    def test_metadata_import_after_manifest_refreshes_candidate_links(self):
+        result = import_manifest(self.conn, self.path)
+        self.assertEqual(result["candidate_links"], 0)
+        self.load("libgen", self.write("later-libgen.jsonl", [{
+            "id": "later-lg-1", "title": "Imported after manifest",
+            "md5": self.md5, "extension": "epub",
+        }]))
+        link = self.conn.execute("SELECT * FROM document_torrent_links").fetchone()
+        self.assertIsNotNone(link)
+        self.assertEqual(link["verification"], "unverified")
+        self.assertEqual(link["match_method"], "md5_filename_candidate")
+
     def test_reimport_is_idempotent(self):
         self.assertEqual(import_manifest(self.conn, self.path)["status"], "imported")
         self.assertEqual(import_manifest(self.conn, self.path)["status"], "unchanged")
