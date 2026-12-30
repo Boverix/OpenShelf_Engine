@@ -185,7 +185,7 @@ def import_manifest(conn, path, expected_btih=None):
         conn.execute(
             "INSERT INTO document_torrent_links (document_id, torrent_file_id, match_method, "
             "confidence, verification, created_at) "
-            "SELECT DISTINCT f.document_id, tf.id, 'md5_filename_candidate', 0.5, 'unverified', ? "
+            "SELECT DISTINCT f.document_id, tf.id, 'md5_filename_candidate', NULL, 'unverified', ? "
             "FROM torrent_files tf JOIN files f ON lower(f.md5) = tf.md5_candidate "
             "WHERE tf.torrent_release_id = ? AND tf.md5_candidate IS NOT NULL "
             "ON CONFLICT (document_id, torrent_file_id) DO NOTHING",
