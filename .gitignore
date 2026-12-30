@@ -1,0 +1,11 @@
+__pycache__/
+*.egg-info/
+build/
+.venv/
+.remember/
+/data/
+/archives/
+/storage/
+/downloads/
+/temporary/
+/logs/

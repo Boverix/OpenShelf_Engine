@@ -1,0 +1,10 @@
+[Unit]
+Description=Publish new records and pull from friends (schedule)
+
+[Timer]
+OnCalendar=*-*-* 03:35:00
+RandomizedDelaySec=45min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
