@@ -11,6 +11,7 @@ import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import urlencode, urlsplit
 from xml.etree import ElementTree
 
@@ -22,7 +23,6 @@ from ..errors import OpenShelfError, ResourceError
 from ..importers import detect_format, FatalImportError, RecordError
 from ..importers.jsonfile import records as json_records
 from ..metadata.store import upsert_many
-from types import SimpleNamespace
 from ..importers.xml import EntityGuard
 from . import inspector, registry
 from .downloader import Client, FetchError, Stopped, discard_partial
@@ -253,8 +253,6 @@ class FetchRun:
                 if checkpoint and checkpoint["sha256"] != validator:
                     raise FetchError("the feed changed since the last checkpoint; start a new fetch job "
                                      "instead of resuming a different snapshot")
-                total = response.headers.get("Content-Length", "")
-                total = int(total) if total.isdigit() else None
                 reader = SimpleNamespace(max_record_bytes=self.config.get("imports", "max_record_mb") * 1024 * 1024)
                 number, batch = 0, []
 
@@ -302,10 +300,10 @@ class FetchRun:
                              jobs.RUNNING, database.now()))
                         registry.set_dataset(self.conn, dataset_id, status=registry.PARTIAL)
                         jobs.update(self.conn, self.job_id, stage="streaming and importing",
-                                    current_record=last, done=last, total=total,
+                                    current_record=last, done=last,
                                     imported=counts["imported"], updated=counts["updated"],
                                     skipped=counts["skipped"], errors=counts["errors"])
-                    self.tick(force=True, current_record=last, done=last, total=total,
+                    self.tick(force=True, current_record=last, done=last,
                               imported=counts["imported"], updated=counts["updated"],
                               skipped=counts["skipped"], errors=counts["errors"])
 
