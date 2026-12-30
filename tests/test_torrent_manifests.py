@@ -93,6 +93,12 @@ class TorrentManifestTests(EngineCase):
             import_manifest(self.conn, malformed)
 
     def test_cli_import_and_search(self):
+        self.load("libgen", self.write("cli-libgen.jsonl", [{
+            "id": "cli-lg-1", "title": "CLI indexed book", "md5": self.md5, "extension": "epub",
+        }]))
+        document_id = self.conn.execute(
+            "SELECT id FROM documents WHERE title = 'CLI indexed book'"
+        ).fetchone()["id"]
         config = str(self.dir / "config.yaml")
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
@@ -104,6 +110,12 @@ class TorrentManifestTests(EngineCase):
             code = main(["--config", config, "catalog", "torrent", "search", "--btih", self.btih])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(output.getvalue())[0]["btih"], self.btih)
+        for option, value in (("--md5", self.md5), ("--document-id", str(document_id))):
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = main(["--config", config, "catalog", "torrent", "search", option, value])
+            self.assertEqual(code, 0)
+            self.assertEqual(json.loads(output.getvalue())[0]["btih"], self.btih)
 
     def test_manifest_size_limit_is_enforced(self):
         huge = self.dir / "huge.torrent"
