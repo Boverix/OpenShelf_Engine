@@ -133,6 +133,19 @@ class AnnasArchiveAdapterTests(EngineCase):
         source = next(item for item in registry.list_sources(self.conn) if item["id"] == "annas-archive")
         self.assertEqual(source["records"], 1)
 
+        revised = {**raw, "display_name": "Updated streamed title"}
+        second_job = create_fetch(
+            self.conn, "annas-archive", url="https://annas-archive.gl/dyn/torrents.json")
+        with patch("openshelf.catalog.fetch.Client.open", return_value=Response(json.dumps([revised]).encode())):
+            second = FetchRun(self.conn, self.config, second_job).run()
+        self.assertEqual(second["status"], jobs.COMPLETED)
+        self.assertEqual(self.count("torrent_releases"), 1)
+        self.assertEqual(self.count("datasets", "source_id = 'annas-archive'"), 2)
+        title = self.conn.execute(
+            "SELECT display_name FROM torrent_releases WHERE btih = ?", (raw["btih"],)
+        ).fetchone()["display_name"]
+        self.assertEqual(title, "Updated streamed title")
+
     def test_zlibrary_and_libgen_are_registered_metadata_adapters(self):
         zlibrary = get_adapter("zlibrary").normalize({
             "zlibrary_id": "zlib-123", "title": "Example from Z-Library",
