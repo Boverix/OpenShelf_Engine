@@ -235,13 +235,14 @@ class FetchRun:
             self.conn, self.source_id, "torrents.json", version,
             url=url, path=None, format="json", status=registry.AVAILABLE)
         self.datasets.append(dataset_id)
-        checkpoint = self.conn.execute(
-            "SELECT * FROM checkpoints WHERE dataset_id = ?", (dataset_id,)).fetchone()
-        start_record = checkpoint["last_record"] if checkpoint else 0
-        counts = ({name: checkpoint[name] for name in ("imported", "updated", "skipped", "errors")}
-                  if checkpoint else dict.fromkeys(("imported", "updated", "skipped", "errors"), 0))
-
         def consume():
+            # Refresh after every retry: batches committed before a dropped connection
+            # are already checkpointed and must not be counted/imported twice.
+            checkpoint = self.conn.execute(
+                "SELECT * FROM checkpoints WHERE dataset_id = ?", (dataset_id,)).fetchone()
+            start_record = checkpoint["last_record"] if checkpoint else 0
+            counts = ({name: checkpoint[name] for name in ("imported", "updated", "skipped", "errors")}
+                      if checkpoint else dict.fromkeys(("imported", "updated", "skipped", "errors"), 0))
             with self.client.open(url) as response:
                 etag = response.headers.get("ETag", "")
                 modified = response.headers.get("Last-Modified", "")
