@@ -9,6 +9,7 @@ from openshelf.catalog.torrent_manifests import import_manifest
 from openshelf.catalog.torrents import upsert_many
 from openshelf.database import transaction
 from openshelf.errors import OpenShelfError
+from openshelf.metadata import deduplicate
 from openshelf.cli import main
 
 from .support import EngineCase
@@ -91,6 +92,38 @@ class TorrentManifestTests(EngineCase):
                                  "(SELECT id FROM torrent_releases WHERE btih = ?)", (btih,)).fetchone()
         self.assertEqual(file["path"], "collection/books/" + self.md5 + ".pdf")
         self.assertEqual(file["md5_candidate"], self.md5)
+
+    def test_document_merge_preserves_torrent_links_and_verification(self):
+        self.load("custom", self.write("doc-a.jsonl", [{"id": "doc-a", "title": "First distinct title"}]))
+        self.load("custom", self.write("doc-b.jsonl", [{"id": "doc-b", "title": "Second distinct title"}]))
+        documents = [row["id"] for row in self.conn.execute(
+            "SELECT id FROM documents ORDER BY id").fetchall()]
+        import_manifest(self.conn, self.path)
+        file_id = self.conn.execute("SELECT id FROM torrent_files").fetchone()["id"]
+        keep, gone = documents
+        with transaction(self.conn):
+            self.conn.execute(
+                "INSERT INTO document_torrent_links (document_id, torrent_file_id, match_method, "
+                "verification, created_at) VALUES (?,?,?, ?,?)",
+                (keep, file_id, "manual_candidate", "unverified", "2026-01-01"),
+            )
+            self.conn.execute(
+                "INSERT INTO document_torrent_links (document_id, torrent_file_id, match_method, "
+                "verification, created_at) VALUES (?,?,?, ?,?)",
+                (gone, file_id, "manual_verified", "verified", "2026-01-02"),
+            )
+            candidate = self.conn.execute(
+                "INSERT INTO duplicate_candidates (document_a, document_b, reason, created_at) "
+                "VALUES (?,?,?,?) RETURNING id", (keep, gone, "test merge", "2026-01-03")
+            ).fetchone()["id"]
+        deduplicate.merge(self.conn, candidate)
+        links = self.conn.execute(
+            "SELECT document_id, verification, match_method FROM document_torrent_links"
+        ).fetchall()
+        self.assertEqual(len(links), 1)
+        self.assertEqual(links[0]["document_id"], keep)
+        self.assertEqual(links[0]["verification"], "verified")
+        self.assertEqual(links[0]["match_method"], "manual_verified")
 
     def test_manifest_refresh_preserves_verified_file_links(self):
         self.load("libgen", self.write("verified-libgen.jsonl", [{
