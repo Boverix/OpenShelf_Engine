@@ -48,7 +48,7 @@ class AnnasArchiveAdapter(Adapter):
     formats = ("json",)
     update_frequency = "manual"
     usage_notes = "Supply an HTTPS feed URL or Wayback snapshot you are authorized to access."
-    fetch_kind = "file"
+    fetch_kind = "annas_archive"
     fetch_hosts = ("annas-archive.gl", "web.archive.org")
 
     def normalize(self, raw):
