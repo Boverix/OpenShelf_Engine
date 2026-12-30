@@ -27,9 +27,12 @@ class Record:
     files: list = field(default_factory=list)  # [{"format", "size_bytes", "md5", ...}]
     location: str | None = None
     links: list = field(default_factory=list)  # [{"url": str, "access": "free"|"borrow"|"info"}]
+    magnet_link: str | None = None
 
     def as_dict(self):
         data = asdict(self)
         if not data["links"]:  # keeps stored hashes of records without links unchanged
             del data["links"]
+        if not data["magnet_link"]:  # keeps hashes unchanged for sources without magnet links
+            del data["magnet_link"]
         return data
