@@ -87,7 +87,8 @@ stored. For a new friend one report means review and two mean blocked.
 * A record flagged by `p2p.flag_quorum` (2) trusted friends is removed, even if
   someone else sent it. Your own records are never removed by friends.
 * Your own copy always wins. Between friends, the higher `--priority` wins.
-* `peer remove` deletes the friend and everything they supplied.
+* `peer remove` deletes the friend, everything they supplied and your mirror of
+  their feed. A blocked friend's mirror is not served.
 
 Reputation is local: scores are not exchanged, only flags.
 

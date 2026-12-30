@@ -15,7 +15,8 @@ from .catalog import inspector, registry
 from .database import now, transaction
 from .errors import OpenShelfError, ResourceError
 from .importers import FatalImportError, RecordError, open_reader
-from .metadata.store import upsert_many
+from .metadata.store import upsert_many, withdraw
+from .models import Deleted
 
 log = logging.getLogger("openshelf.import")
 COUNTERS = ("imported", "updated", "skipped", "errors")
@@ -191,6 +192,17 @@ class ImportRun:
         updated = dict(counts)
         with transaction(conn, exclusive=True):
             failures, ready = [], []
+
+            def store():
+                """Write the records gathered so far, so that deletions keep file order."""
+                outcomes = upsert_many(conn, dataset["source_id"], dataset["id"], [(r, i) for _, r, i in ready])
+                for (number, _, _), outcome in zip(ready, outcomes):
+                    if isinstance(outcome, Exception):
+                        failures.append((number, RecordError(type(outcome).__name__, str(outcome))))
+                    else:
+                        updated[outcome] += 1
+                ready.clear()
+
             for number, item in batch:
                 if isinstance(item, RecordError):
                     failures.append((number, item))
@@ -204,14 +216,13 @@ class ImportRun:
                     continue
                 if record is None:
                     updated["skipped"] += 1
+                elif isinstance(record, Deleted):
+                    store()
+                    removed = withdraw(conn, dataset["source_id"], record.external_id)
+                    updated["updated" if removed else "skipped"] += 1
                 else:
                     ready.append((number, record, item))
-            outcomes = upsert_many(conn, dataset["source_id"], dataset["id"], [(r, i) for _, r, i in ready])
-            for (number, _, _), outcome in zip(ready, outcomes):
-                if isinstance(outcome, Exception):
-                    failures.append((number, RecordError(type(outcome).__name__, str(outcome))))
-                else:
-                    updated[outcome] += 1
+            store()
             for number, error in sorted(failures, key=lambda f: f[0]):
                 updated["errors"] += 1
                 if updated["errors"] <= max_logged:

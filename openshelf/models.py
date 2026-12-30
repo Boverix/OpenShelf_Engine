@@ -4,6 +4,13 @@ from dataclasses import asdict, dataclass, field
 
 
 @dataclass
+class Deleted:
+    """A source says it has withdrawn this record."""
+
+    external_id: str
+
+
+@dataclass
 class Record:
     external_id: str
     title: str

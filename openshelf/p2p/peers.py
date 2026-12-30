@@ -1,6 +1,7 @@
 """Friends, their reputation, quarantine and spam reports."""
 
 import json
+import shutil
 from urllib.parse import urlsplit
 
 from ..database import now, transaction
@@ -79,14 +80,21 @@ def unblock(conn, peer_id):
                      (get(conn, peer_id)["id"],))
 
 
-def remove(conn, peer_id):
-    """Forget a friend together with every record they supplied."""
-    peer_id = get(conn, peer_id)["id"]
+def remove(conn, config, peer_id):
+    """Forget a friend together with every record they supplied and their mirrored feed."""
+    peer = get(conn, peer_id)
+    peer_id = peer["id"]
     with transaction(conn, exclusive=True):
         for row in conn.execute("SELECT id FROM source_records WHERE origin = ?", (peer_id,)).fetchall():
             delete_record(conn, row[0])
         conn.execute("DELETE FROM flags WHERE peer_id = ?", (peer_id,))
         conn.execute("DELETE FROM peers WHERE id = ?", (peer_id,))
+    shutil.rmtree(config.path("p2p", "dir") / "feed" / "mirrors" / peer["fingerprint"], ignore_errors=True)
+
+
+def mirrored(conn, fingerprint):
+    """True when the friend with this key is still known and not blocked."""
+    return any(p["fingerprint"] == fingerprint and p["level"] != "blocked" for p in listing(conn))
 
 
 def report(conn, document_id):

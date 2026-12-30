@@ -26,8 +26,8 @@ MAX_MESSAGE = 4000
 # Telegram turns anything that looks like an address into a link. Addresses
 # inside catalog text are untrusted, so they are cut out; only where_to_find
 # links are ever sent as addresses.
-ADDRESS = re.compile(r"(?:[a-z][a-z0-9+.-]*://|www\.)\S+|\b(?:[\w-]+\.)+[a-z]{2,}(?:/\S*)?",
-                     re.IGNORECASE)
+ADDRESS = re.compile(r"(?:[a-z][a-z0-9+.-]*://|www\.)\S+|\b(?:[\w-]+\.)+[a-z]{2,}(?:/\S*)?"
+                     r"|\b(?:\d{1,3}\.){3}\d{1,3}\b(?::\d+)?(?:/\S*)?", re.IGNORECASE)
 HELP = """OpenShelf
 Send words to search the catalog.
 /author NAME, /title WORDS, /isbn N, /doi N

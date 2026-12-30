@@ -91,9 +91,10 @@ class OAIMixin:
     """Unwraps OAI-PMH records as returned by ListRecords."""
 
     def unwrap(self, raw):
+        """Return (identifier, metadata); metadata is None for a deleted record."""
         header = raw.get("header") or {}
         if header.get("@status") == "deleted":
-            return None, None
+            return text_of(header.get("identifier")), None
         metadata = raw.get("metadata") or {}
         body = next((v for k, v in metadata.items() if isinstance(v, dict) and not k.startswith("@")), None)
         if body is None:

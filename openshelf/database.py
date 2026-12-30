@@ -20,8 +20,14 @@ except ImportError:  # pragma: no cover - reported when a connection is needed
 Error = psycopg.Error if psycopg else OSError
 OperationalError = psycopg.OperationalError if psycopg else OSError
 
-SCHEMA_VERSION = 3  # versions 1 and 2 were SQLite
-MIGRATIONS = {}
+SCHEMA_VERSION = 4  # versions 1 and 2 were SQLite
+MIGRATIONS = {
+    # datasets.fetched; earlier fetch jobs say which datasets they registered
+    3: """ALTER TABLE datasets ADD COLUMN fetched INTEGER NOT NULL DEFAULT 0;
+          UPDATE datasets SET fetched = 1 WHERE id IN (
+              SELECT json_array_elements_text(params::json -> 'datasets')::bigint FROM jobs
+              WHERE type = 'fetch' AND params::json -> 'datasets' IS NOT NULL)""",
+}
 
 SCHEMA = """
 CREATE SEQUENCE record_changes;
@@ -35,6 +41,7 @@ CREATE TABLE datasets (
     name TEXT NOT NULL, version TEXT NOT NULL DEFAULT '', url TEXT, path TEXT,
     format TEXT, estimated_bytes BIGINT, size_bytes BIGINT, sha256 TEXT,
     expected_sha256 TEXT, record_count BIGINT, status TEXT NOT NULL,
+    fetched INTEGER NOT NULL DEFAULT 0,  -- downloaded by OpenShelf from the official source
     created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
     UNIQUE (source_id, name, version)
 );

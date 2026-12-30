@@ -1,4 +1,5 @@
 from ..metadata import identifiers
+from ..models import Deleted
 from .base import Adapter, OAIMixin, as_list, register, text_of
 
 
@@ -25,9 +26,10 @@ class ArxivAdapter(OAIMixin, Adapter):
 
     def normalize(self, raw):
         if "header" in raw:
-            _, body = self.unwrap(raw)
-            if body is None:
-                return None
+            external, body = self.unwrap(raw)
+            if body is None:  # oai:arXiv.org:<id>
+                withdrawn = identifiers.arxiv((external or "").split(":", 2)[-1])
+                return Deleted(withdrawn) if withdrawn else None
         else:
             body = raw
         arxiv_id = identifiers.arxiv(text_of(body.get("id")))

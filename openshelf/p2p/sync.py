@@ -10,6 +10,7 @@ import urllib.request
 from .. import resources
 from ..database import now, transaction
 from ..errors import OpenShelfError
+from ..metadata import normalize
 from ..metadata.store import delete_record, upsert_many
 from . import (MAX_FEED_BYTES, MAX_SEGMENT_BYTES, MAX_SEGMENT_PLAIN, MAX_SEGMENT_RECORDS, keys, peers,
                publish, validate)
@@ -54,9 +55,21 @@ def _operations(data):
     return operations
 
 
+STOPWORDS = frozenset("a an and the of on in to for with from by at as is its "
+                      "de la le les des du der die das und el los il".split())
+
+
+def _related(a, b):
+    """Most significant words of the shorter title appear in the other one."""
+    first, second = (set(normalize.key(t).split()) for t in (a, b))
+    first, second = first - STOPWORDS or first, second - STOPWORDS or second
+    shared = len(first & second)
+    return (shared >= 0.6 * min(len(first), len(second))
+            and shared >= min(2, max(len(first), len(second))))
+
+
 def _conflicts_with_own(conn, item):
     """A DOI we know first hand, under an unrelated title, suggests poisoning."""
-    words = set(item.title.casefold().split())
     for scheme, value in item.identifiers:
         if scheme != "doi":
             continue
@@ -64,7 +77,7 @@ def _conflicts_with_own(conn, item):
             "SELECT d.title FROM identifiers i JOIN source_records r ON r.id = i.source_record_id "
             "JOIN documents d ON d.id = i.document_id WHERE i.scheme = 'doi' AND i.value = ? "
             "AND r.origin IS NULL LIMIT 5", (value,)).fetchall()
-        if rows and not any(words & set(r[0].casefold().split()) for r in rows):
+        if rows and not any(_related(item.title, r[0]) for r in rows):
             return True
     return False
 
@@ -122,7 +135,9 @@ def _apply(conn, config, peer, segment, counts, flags_left):
         existing = conn.execute(
             "SELECT r.id, r.origin, p.priority FROM source_records r LEFT JOIN peers p ON p.id = r.origin "
             "WHERE r.source_id = ? AND r.external_id = ?", name).fetchone()
-        if existing and (existing["origin"] is None or
+        withdrawn = not existing and conn.execute(
+            "SELECT 1 FROM tombstones WHERE source_id = ? AND external_id = ?", name).fetchone()
+        if withdrawn or existing and (existing["origin"] is None or
                          (existing["origin"] != peer["id"] and existing["priority"] >= peer["priority"])):
             counts["skipped"] += 1  # our own copy, or a preferred friend's, stays
         elif standing == "trusted":
@@ -145,7 +160,7 @@ def _apply(conn, config, peer, segment, counts, flags_left):
             if row:
                 delete_record(conn, row[0])
     if standing == "trusted":
-        for name in segment.flags[:flags_left]:
+        for name in segment.flags[:max(flags_left, 0)]:
             conn.execute("INSERT INTO flags (peer_id, source_id, external_id, created_at) VALUES (?,?,?,?) "
                          "ON CONFLICT DO NOTHING", (peer["id"], *name, now()))
             if peers.flagged(conn, config, *name):

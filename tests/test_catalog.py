@@ -103,6 +103,15 @@ class AdapterTests(EngineCase):
 
 
 class LinkTests(EngineCase):
+    def test_openalex_links_need_a_fetched_dataset(self):
+        work = {"id": "W1", "title": "Some book",
+                "open_access": {"is_oa": True, "oa_url": "https://files.example/book.pdf"}}
+        self.load("openalex", self.write("x.jsonl", [work]))
+        links = lambda: search(self.conn, Query(title="book"))["results"][0]["links"]
+        self.assertEqual(links(), [])
+        self.conn.execute("UPDATE datasets SET fetched = 1")  # as fetch registers it
+        self.assertEqual([l["url"] for l in links()], ["https://files.example/book.pdf"])
+
     def test_links_come_only_from_legitimate_sources(self):
         work = {"key": "/works/OL1W", "title": "Linked Book", "isbn": [ISBN], "ebook_access": "public"}
         self.load("openlibrary", self.write("o.jsonl", [work]))

@@ -10,7 +10,6 @@ from urllib.parse import quote, urlsplit
 
 FREE = {"arxiv": "https://arxiv.org/abs/{}", "iacr": "https://eprint.iacr.org/{}",
         "gutenberg": "https://www.gutenberg.org/ebooks/{}"}
-LINK_SOURCES = ("openalex", "openlibrary")
 ORDER = {"free": 0, "borrow": 1, "info": 2}
 MAX_LINKS = 6
 
@@ -35,9 +34,13 @@ def where_to_find(conn, document_id):
             add("https://doi.org/" + quote(value, safe="/.:-_();"), "info")
         elif isbn is None:
             isbn = value
+    # OpenAlex links are addresses found in the data, so they count only when
+    # OpenShelf fetched that data itself. Open Library links are built from the
+    # work number (or checked, for a friend's record) and always point there.
     rows = conn.execute(
-        f"SELECT normalized FROM source_records WHERE document_id = ? AND source_id IN "
-        f"({','.join('?' * len(LINK_SOURCES))})", (document_id, *LINK_SOURCES))
+        "SELECT r.normalized FROM source_records r LEFT JOIN datasets d ON d.id = r.dataset_id "
+        "WHERE r.document_id = ? AND (r.source_id = 'openlibrary' OR (r.source_id = 'openalex' AND d.fetched = 1))",
+        (document_id,))
     for row in rows:
         for link in json.loads(row[0]).get("links", ()):
             add(link["url"], link["access"])

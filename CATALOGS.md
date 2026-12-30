@@ -28,7 +28,7 @@ synthetic samples**.
 
 | Source | Obtain | Formats | External id | Mapped | Limitations |
 |---|---|---|---|---|---|
-| arxiv | [bulk metadata](https://info.arxiv.org/help/bulk_data.html) or OAI-PMH | JSONL, OAI XML | arXiv id | title, authors, year, abstract, DOI, journal | year comes from the id (first submission); versions share one record; OAI deletions are skipped, not removed |
+| arxiv | [bulk metadata](https://info.arxiv.org/help/bulk_data.html) or OAI-PMH | JSONL, OAI XML | arXiv id | title, authors, year, abstract, DOI, journal | year comes from the id (first submission); versions share one record; a record arXiv marks deleted is removed here and withdrawn from friends |
 | iacr | OAI-PMH from eprint.iacr.org | OAI XML, JSONL | year/number | Dublin Core fields | year is taken from the ePrint number |
 | gutenberg | `pg_catalog.csv` | CSV | Text# | title, authors, language | no publication year in the catalog |
 | crossref | public data file or API results | JSONL, JSON (`items`) | DOI | title, authors, ORCID, ISBN, ISSN, journal, abstract | references and licences stay in the original record only; unpack tar releases first |
@@ -46,7 +46,8 @@ are not read.
 Search results and documents carry `links`, marked `free`, `borrow` or `info`.
 They are built only from public identifiers (arXiv, IACR, Gutenberg, DOI, ISBN)
 and from OpenAlex open-access and Open Library records. Addresses inside
-operator-supplied exports are never turned into links.
+operator-supplied exports are never turned into links: an OpenAlex link is shown
+only when OpenShelf fetched that dataset itself.
 
 ## Writing an adapter
 

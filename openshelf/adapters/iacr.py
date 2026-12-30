@@ -1,5 +1,6 @@
 import re
 
+from ..models import Deleted
 from .base import Adapter, OAIMixin, as_list, first, register, text_of
 
 
@@ -23,7 +24,8 @@ class IacrAdapter(OAIMixin, Adapter):
         if "header" in raw:
             external, body = self.unwrap(raw)
             if body is None:
-                return None
+                withdrawn = re.search(r"(?:^|[:/])((?:19|20)\d\d/\d+)$", external or "")
+                return Deleted(withdrawn.group(1)) if withdrawn else None
         links = [text_of(v) or "" for v in as_list(body.get("identifier"))]
         match = None
         for candidate in [external, text_of(body.get("id")), *links]:

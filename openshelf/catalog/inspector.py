@@ -6,6 +6,7 @@ from pathlib import Path
 from ..adapters import get_adapter
 from ..errors import OpenShelfError
 from ..importers import FatalImportError, RecordError, detect_format, open_reader
+from ..models import Deleted
 from . import registry
 
 
@@ -38,7 +39,7 @@ def inspect_file(config, source_id, path, fmt=None, sample=20):
                 except Exception as exc:
                     result["errors"].append(f"{type(exc).__name__}: {exc}")
                 else:
-                    if record is None:
+                    if record is None or isinstance(record, Deleted):
                         result["skipped"] += 1
                     else:
                         result["usable"] += 1
@@ -51,7 +52,8 @@ def inspect_file(config, source_id, path, fmt=None, sample=20):
 
 
 def register_file(conn, config, source_id, path, name=None, version="", fmt=None,
-                  expected_sha256=None, progress=None):
+                  expected_sha256=None, progress=None,
+                  fetched=False):
     """Add a local file to the inventory and record its checksum."""
     path = Path(path).resolve()
     get_adapter(source_id)
@@ -71,6 +73,9 @@ def register_file(conn, config, source_id, path, name=None, version="", fmt=None
     if not existing or existing["sha256"] != checksum:
         fields["status"] = registry.VERIFIED if expected_sha256 else registry.DOWNLOADED
         fields["record_count"] = None
+        fields["fetched"] = int(fetched)
+    elif fetched:
+        fields["fetched"] = 1
     if existing and existing["format"] != fmt:
         # Record positions depend on the parser, so the old checkpoint is void.
         conn.execute("DELETE FROM checkpoints WHERE dataset_id = ?", (existing["id"],))

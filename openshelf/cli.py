@@ -400,7 +400,8 @@ def cmd_peer(conn, config, args):
         feed_server.serve(config, args.host or config.get("p2p", "host"),
                           config.get("p2p", "port") if args.port is None else args.port, say)
     elif action in ("block", "unblock", "remove"):
-        getattr(peers, action)(conn, peers.get(conn, args.name)["id"])
+        arguments = (conn, config) if action == "remove" else (conn,)
+        getattr(peers, action)(*arguments, peers.get(conn, args.name)["id"])
         print(f"{action}: {args.name}")
     elif action == "report":
         print(f"removed {peers.report(conn, args.document_id)} records and reported the sender")

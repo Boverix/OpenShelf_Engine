@@ -153,6 +153,23 @@ def delete_record(conn, record_id):
         conn.execute("DELETE FROM documents WHERE id = ?", (row[0],))
 
 
+def withdraw(conn, source_id, external_id):
+    """Remove a record its source has deleted, and tell friends if we had published it.
+
+    Returns True if something was removed. The caller holds the exclusive transaction.
+    """
+    row = conn.execute("SELECT id, origin FROM source_records WHERE source_id = ? AND external_id = ?",
+                       (source_id, external_id)).fetchone()
+    if row is None:
+        return False
+    delete_record(conn, row["id"])
+    if row["origin"] is None:
+        conn.execute("INSERT INTO tombstones (source_id, external_id) VALUES (?,?) "
+                     "ON CONFLICT (source_id, external_id) DO UPDATE SET changed = nextval('record_changes')",
+                     (source_id, external_id))
+    return True
+
+
 # --- bulk writing ------------------------------------------------------
 # One statement per step for a whole batch, for records that cannot match
 # anything. Everything else takes the one-record path above.

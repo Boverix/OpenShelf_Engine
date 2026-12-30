@@ -2,12 +2,15 @@ import json
 import sqlite3
 import threading
 import unittest
+import urllib.error
+import urllib.request
 import zlib
+from unittest import mock
 
 from openshelf import jobs, migrate
 from openshelf.errors import OpenShelfError
 from openshelf.p2p import jobs as p2p_jobs
-from openshelf.p2p import keys, peers, publish, validate
+from openshelf.p2p import keys, peers, publish, sync, validate
 from openshelf.p2p.server import create_server
 from openshelf.search import Query, document, search
 
@@ -21,7 +24,7 @@ class Node(EngineCase):
         pass
 
 
-class SharingTests(EngineCase):
+class SharingCase(EngineCase):
     def setUp(self):
         super().setUp()
         self.friend = self.node("alice")
@@ -55,6 +58,8 @@ class SharingTests(EngineCase):
         self.assertEqual(job["status"], expect, job["message"])
         return job
 
+
+class SharingTests(SharingCase):
     def test_records_arrive_and_are_searchable_with_updates_and_reports(self):
         self.friend.load("crossref", self.friend.write("w.jsonl", works(25)))
         self.publish(self.friend)
@@ -78,7 +83,7 @@ class SharingTests(EngineCase):
         self.assertEqual(peers.report(self.conn, found["id"]), 1)
         self.assertEqual(self.count("documents"), 24)
         self.assertEqual(peers.get(self.conn, peer_id)["reports"], 1)
-        peers.remove(self.conn, peer_id)
+        peers.remove(self.conn, self.config, peer_id)
         self.assertEqual((self.count("documents"), self.count("source_records")), (0, 0))
 
     def test_private_fields_and_unofficial_sources_are_not_shared(self):
@@ -154,7 +159,7 @@ class SharingTests(EngineCase):
         other = self.node("mallory")
         wrong = peers.add(self.conn, "impostor", self.friend.url, keys.public_key(other.config))
         self.assertIn("signature", self.sync(wrong, jobs.FAILED)["message"])
-        peers.remove(self.conn, wrong)
+        peers.remove(self.conn, self.config, wrong)
 
         segment = self.friend.config.path("p2p", "dir") / "feed" / "segments" / publish.segment_name(1)
         original = segment.read_bytes()
@@ -176,6 +181,68 @@ class SharingTests(EngineCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return f"http://127.0.0.1:{server.server_address[1]}"
+
+
+class HardeningTests(SharingCase):
+    def test_flag_limit_holds_once_passed(self):
+        peer = peers.get(self.conn, self.befriend(self.friend))
+        segment = mock.Mock(puts=[], held=[], deletes=[], rejected=0,
+                            flags=[("crossref", f"10.1/{i}") for i in range(30)])
+        sync._apply(self.conn, self.config, peer, segment, {"errors": 0}, -5)
+        self.assertEqual(self.count("flags"), 0)
+
+    def test_mirror_stops_when_a_friend_is_blocked_or_removed(self):
+        self.friend.load("crossref", self.friend.write("w.jsonl", works(3)))
+        self.publish(self.friend)
+        peer_id = self.befriend(self.friend)
+        self.sync(peer_id)
+        mine = self.node("me")
+        mine.config = self.config
+        server = create_server(self.config, "127.0.0.1", 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        fingerprint = peers.get(self.conn, peer_id)["fingerprint"]
+        url = f"http://127.0.0.1:{server.server_address[1]}/mirrors/{fingerprint}/feed.json"
+
+        def served():
+            try:
+                with urllib.request.urlopen(url, timeout=10) as response:
+                    return response.status
+            except urllib.error.HTTPError as exc:
+                exc.close()
+                return exc.code
+
+        self.assertEqual(served(), 200)
+        peers.block(self.conn, peer_id)
+        self.assertEqual(served(), 404)
+        peers.unblock(self.conn, peer_id)
+        self.assertEqual(served(), 200)
+        peers.remove(self.conn, self.config, peer_id)
+        self.assertEqual(served(), 404)
+        self.assertFalse((self.config.path("p2p", "dir") / "feed" / "mirrors" / fingerprint).exists())
+
+    def test_a_record_withdrawn_at_the_source_is_withdrawn_from_friends(self):
+        def harvest(name, header, body=""):
+            record = f"<harvest><record><header{header}><identifier>oai:arXiv.org:2101.00001</identifier></header>{body}</record></harvest>"
+            self.friend.load("arxiv", self.friend.write(name, [record]))
+            self.publish(self.friend)
+
+        harvest("a.xml", "", "<metadata><arXiv><id>2101.00001</id><title>Short lived</title></arXiv></metadata>")
+        peer_id = self.befriend(self.friend)
+        self.sync(peer_id)
+        self.assertEqual(self.count("documents"), 1)
+        harvest("b.xml", ' status="deleted"')
+        self.assertEqual(self.friend.count("documents"), 0)
+        self.sync(peer_id)
+        self.assertEqual(self.count("documents"), 0)
+
+    def test_one_common_word_does_not_make_titles_related(self):
+        self.assertFalse(sync._related("Synthetic study number 0", "Miracle pills: the study nobody wants"))
+        self.assertFalse(sync._related("The theory of graphs", "The best casino"))
+        self.assertFalse(sync._related("A long study of graph theory", "Study"))
+        self.assertTrue(sync._related("Deep learning", "Deep learning: a review"))
+        self.assertTrue(sync._related("Nature", "Nature"))
 
 
 class ValidationTests(unittest.TestCase):

@@ -5,11 +5,12 @@ import logging
 import re
 import signal
 
-from .. import __version__
-from . import keys
+from .. import __version__, database
+from ..errors import OpenShelfError
+from . import keys, peers
 
 log = logging.getLogger("openshelf.feed")
-PATHS = re.compile(r"/(?:mirrors/[0-9a-f]{32}/)?(?:feed\.json|segments/\d{6,9}\.jsonl\.gz)")
+PATHS = re.compile(r"/(?:mirrors/([0-9a-f]{32})/)?(?:feed\.json|segments/\d{6,9}\.jsonl\.gz)")
 
 
 def create_server(config, host, port):
@@ -21,9 +22,21 @@ def create_server(config, host, port):
         sys_version = ""
         timeout = 60
 
+        def still_shared(self, fingerprint):
+            try:
+                conn = database.connect(config)
+                try:
+                    return peers.mirrored(conn, fingerprint)
+                finally:
+                    conn.close()
+            except (OpenShelfError, database.Error) as exc:
+                log.warning("cannot check the mirrored friend: %s", exc)
+                return False
+
         def do_GET(self):
             path = root / self.path.lstrip("/")
-            if not PATHS.fullmatch(self.path) or not path.is_file():
+            found = PATHS.fullmatch(self.path)
+            if not found or not path.is_file() or (found[1] and not self.still_shared(found[1])):
                 return self.send_error(404)
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")

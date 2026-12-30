@@ -20,6 +20,7 @@ from .. import database
 from ..database import transaction
 from ..errors import OpenShelfError, ResourceError
 from ..importers import detect_format
+from ..importers.xml import EntityGuard
 from . import inspector, registry
 from .downloader import Client, FetchError, Stopped, discard_partial
 
@@ -202,7 +203,8 @@ class FetchRun:
             self.unchanged += 1
             return
         self.datasets.append(inspector.register_file(
-            self.conn, self.config, self.source_id, path, name, version, fmt, progress=checksum_tick))
+            self.conn, self.config, self.source_id, path, name, version, fmt, progress=checksum_tick,
+            fetched=True))
 
     def _download(self, url, destination, offset=0, grand_total=None):
         self.partials.append(destination)
@@ -321,8 +323,7 @@ class FetchRun:
                          "from": since, "until": until, "set": group}
             data = self.client.get(self.adapter.fetch_url + "?" + urlencode(
                 {k: v for k, v in query.items() if v}))
-            if b"<!ENTITY" in data:
-                raise FetchError("XML entity declarations are not accepted")
+            EntityGuard().feed(data)
             root = ElementTree.fromstring(data)
             ns = root.tag.partition("}")[0] + "}" if root.tag.startswith("{") else ""
             error = root.find(f"{ns}error")
