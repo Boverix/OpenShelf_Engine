@@ -259,6 +259,7 @@ class FetchRun:
 
                 def commit(items):
                     nonlocal counts
+                    resources.require_import_capacity(self.config, self.conn)
                     ready, failures = [], []
                     for record_number, item in items:
                         if isinstance(item, RecordError):
