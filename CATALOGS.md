@@ -48,7 +48,7 @@ synthetic samples**.
 | crossref | public data file or API results | JSONL, JSON (`items`) | DOI | title, authors, ORCID, ISBN, ISSN, journal, abstract | references and licences stay in the original record only; unpack tar releases first |
 | openalex | snapshot `data/jsonl/works` parts | JSONL(.gz) | work id | title, authors, year, DOI, PMID, abstract | each part is its own dataset; `deleted_ids.csv.gz` is not applied |
 | custom, zlibrary, libgen, scimag, scihub-refs | authorized local exports | JSONL, JSON, CSV, TSV, XML | source ID / MD5 / DOI | common field names, file format, size, hashes | registered adapters; no live scraping or remote fetching. Z-Library IDs and LibGen MD5 hashes are preserved for cross-source linking. SQL dumps are not read. |
-| annas-archive | torrent metadata JSON feed supplied with `--url` | streamed JSON array | BTIH (fallback: AAID / URL / content hash) | display name, BTIH, magnet link, metadata URL | streamed directly into PostgreSQL; full original JSON retained. No local feed copy or torrent payload downloads. |
+| annas-archive | torrent metadata JSON feed supplied with `--url` | streamed JSON array | canonical BTIH (fallback: AAID / URL / content hash) | release name, BTIH, magnet link, metadata URL, groups, sizes and flags | dedicated `torrent_releases` table; compressed original retained. No local feed copy or torrent payload downloads. |
 
 Required configuration: none. `fetch.contact` is optional.
 
