@@ -47,7 +47,7 @@ python3 -m openshelf search "distributed systems"
 | Web interface | done; run `api serve` and open it in a browser |
 | systemd services, scheduled backups | done; see [OPERATIONS](OPERATIONS.md) |
 | Sharing with trusted friends | done; see [P2P](P2P.md) |
-| Telegram bot | not yet |
+| Telegram bot | done; see [TELEGRAM](TELEGRAM.md) |
 
 Fetch a source's catalog metadata and import it in one step:
 
@@ -62,7 +62,7 @@ Only bibliographic metadata is fetched, never the documents themselves.
 [PLAN](PLAN.md) · [ARCHITECTURE](ARCHITECTURE.md) · [INSTALL](INSTALL.md) ·
 [CONFIGURATION](CONFIGURATION.md) · [CATALOGS](CATALOGS.md) ·
 [IMPORTING](IMPORTING.md) · [CLI](CLI.md) · [OPERATIONS](OPERATIONS.md) ·
-[CONTRIBUTING](CONTRIBUTING.md) · [API](API.md) · [P2P](P2P.md)
+[CONTRIBUTING](CONTRIBUTING.md) · [API](API.md) · [P2P](P2P.md) · [TELEGRAM](TELEGRAM.md)
 
 ## Tests
 

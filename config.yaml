@@ -48,6 +48,10 @@ p2p:
   mirror: true                  # re-serve friends' signed feeds to other friends
   blocked_words: ""             # comma separated; matching titles from friends are rejected
 
+telegram:
+  token_file: data/telegram.token   # or set OPENSHELF_TELEGRAM_TOKEN
+  allowed_chats: ""                 # comma separated chat numbers; see TELEGRAM.md
+
 downloads:
   max_file_size_mb: 100
   verify_hashes: true

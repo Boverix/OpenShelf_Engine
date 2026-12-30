@@ -15,6 +15,7 @@ search [TEXT] [--title --author --publisher --doi --isbn --arxiv --language
 show DOCUMENT_ID
 jobs list | status JOB_ID | errors JOB_ID | run JOB_ID | resume-interrupted
 duplicates list | merge ID | reject ID
+telegram
 database check | backup [DESTINATION] [--keep N] | import-sqlite PATH
 peer key | list | publish | serve [--host --port]
 peer add NAME URL KEY [--priority N] | sync [NAME] | block|unblock|remove NAME

@@ -44,5 +44,7 @@ systemctl daemon-reload
 systemctl enable openshelf-api.service openshelf-resume.service openshelf-feed.service
 systemctl enable --now openshelf-backup.timer openshelf-check.timer openshelf-monitor.timer openshelf-sync.timer
 systemctl restart openshelf-api.service openshelf-feed.service
+# Optional: enabled by hand once it has a token (TELEGRAM.md).
+systemctl try-restart openshelf-telegram.service
 echo "Installed. Web interface: http://127.0.0.1:8750"
 echo "Access token: sudo cat $data/data/api.token"

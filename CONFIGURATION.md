@@ -12,6 +12,8 @@ YAML features are not supported, which avoids a third-party parser.
 | database.url | dbname=openshelf | libpq connection string (or `OPENSHELF_DATABASE_URL`); keep passwords in `~/.pgpass`, not here |
 | database.schema | openshelf | schema holding the tables |
 | database.path | data/openshelf.db | lock files live beside it |
+| telegram.token_file | data/telegram.token | bot token (or `OPENSHELF_TELEGRAM_TOKEN`) |
+| telegram.allowed_chats | empty | comma separated chat numbers the bot answers |
 | p2p.dir | data/p2p | signing key, feed, mirrors |
 | p2p.host / p2p.port | 127.0.0.1 / 8751 | feed server address |
 | p2p.max_records_per_sync | 100000 | per friend |

@@ -7,6 +7,7 @@
 | openshelf-api | web interface and API |
 | openshelf-feed | serves your signed feed to friends |
 | openshelf-sync.timer | daily publish and sync |
+| openshelf-telegram | the bot; enable it yourself ([TELEGRAM](TELEGRAM.md)) |
 | openshelf-resume | at boot, restarts jobs stopped by a shutdown or crash (not ones you paused) |
 | openshelf-backup.timer | daily backup, keeps 7 |
 | openshelf-check.timer | weekly integrity check |

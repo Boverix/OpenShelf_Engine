@@ -46,6 +46,8 @@ DEFAULTS = {
     "api": {"host": "127.0.0.1", "port": 8750, "token_file": "data/api.token"},
     "p2p": {"dir": "data/p2p", "host": "127.0.0.1", "port": 8751, "max_records_per_sync": 100000,
             "probation_records": 1000, "flag_quorum": 2, "mirror": True, "blocked_words": ""},
+    "telegram": {"token_file": "data/telegram.token", "allowed_chats": "",
+                 "api_url": "https://api.telegram.org"},
     "downloads": {"max_file_size_mb": 100, "verify_hashes": True, "validate_pdf": True},
     "progress": {"update_interval_seconds": 3, "detailed_logging": True},
     "logging": {"level": "INFO", "directory": "logs"},
@@ -139,6 +141,8 @@ class Config:
 
 
 def _validate(data):
+    if type(data["telegram"]["allowed_chats"]) is int:  # a single unquoted chat number
+        data["telegram"]["allowed_chats"] = str(data["telegram"]["allowed_chats"])
     for section, defaults in DEFAULTS.items():
         for key, default in defaults.items():
             value = data[section][key]

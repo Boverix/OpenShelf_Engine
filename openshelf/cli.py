@@ -8,7 +8,7 @@ import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from . import __version__, database, engine, jobs, maintenance, migrate, progress, resources, service
+from . import __version__, database, engine, jobs, maintenance, migrate, progress, resources, service, telegram
 from .api import server as api_server
 from .catalog import fetch, inspector, manifest, registry
 from .config import load_config
@@ -150,6 +150,8 @@ def build_parser():
     p.add_argument("destination", nargs="?")
     p.add_argument("--keep", type=int, help="keep only this many automatic backups")
     db.add_parser("import-sqlite", help="copy an old SQLite database into PostgreSQL").add_argument("path")
+
+    commands.add_parser("telegram", help="run the Telegram bot")
 
     peer = commands.add_parser("peer", help="share records with trusted friends").add_subparsers(
         dest="action", required=True)
@@ -448,6 +450,11 @@ def main(argv=None):
         conn = database.connect(config)
         setup_logging(config)
         jobs.recover_interrupted(conn, config)
+        if args.command == "telegram":
+            conn.close()
+            conn = None
+            telegram.run(config, say)
+            return 0
         if args.command == "show":
             print(json.dumps(document(conn, args.document_id), indent=2, ensure_ascii=False))
             return 0
