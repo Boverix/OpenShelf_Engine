@@ -4,6 +4,14 @@ An offline-first document catalog: it imports large metadata exports from severa
 catalogs into one SQLite database, keeps every original record, detects
 duplicates and searches locally. Python 3.10+ standard library only.
 
+## Purpose
+
+OpenShelf is a study project. It works with bibliographic metadata only and does
+not download books, papers or other documents. The author intends it for study,
+as fair use or the local equivalent. That is a statement of intent, not a legal
+determination, and it grants no rights over third-party data: check each
+source's terms and the law where you are.
+
 ## Quick start
 
 ```bash
