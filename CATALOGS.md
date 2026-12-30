@@ -8,11 +8,12 @@ Every adapter reads local files. Some can also fetch them:
 | crossref | REST API pages | `--since` or `--filter` required, `--until` | `--since last` |
 | openalex | snapshot `works` parts | `--since` or `--max-files` required | `--since last` |
 | gutenberg | `pg_catalog.csv.gz` | none | fetch again |
-| custom | a file at `--url` (HTTPS) | `--url` | fetch again |
+| custom, annas-archive | a file at `--url` (HTTPS) | `--url` | fetch again |
 | openlibrary | search API results, up to 50,000 works | `--filter "QUERY"` required | fetch again |
 
-`annas-archive`, `zlibrary`, `libgen`, `scimag` and `scihub-refs` have no fetching:
-register exports you are authorized to use.
+`zlibrary`, `libgen`, `scimag` and `scihub-refs` have no built-in fetching:
+register exports you are authorized to use. Anna's Archive accepts a user-supplied
+HTTPS URL to its torrent metadata JSON feed (including a Wayback snapshot).
 
 All five fetchers were run against the real servers with narrow requests, and
 the results imported. Gutenberg returned its whole catalog; the others a small
@@ -33,7 +34,8 @@ synthetic samples**.
 | gutenberg | `pg_catalog.csv` | CSV | Text# | title, authors, language | no publication year in the catalog |
 | crossref | public data file or API results | JSONL, JSON (`items`) | DOI | title, authors, ORCID, ISBN, ISSN, journal, abstract | references and licences stay in the original record only; unpack tar releases first |
 | openalex | snapshot `data/jsonl/works` parts | JSONL(.gz) | work id | title, authors, year, DOI, PMID, abstract | each part is its own dataset; `deleted_ids.csv.gz` is not applied |
-| custom, annas-archive, zlibrary, libgen, scimag, scihub-refs | authorized exports | JSONL, JSON, CSV, TSV, XML | id / md5 / DOI | common field names, file format, size, hashes | the exact export layout varies; unmapped fields remain in the original record. SQL dumps are not read. |
+| custom, zlibrary, libgen, scimag, scihub-refs | authorized exports | JSONL, JSON, CSV, TSV, XML | id / md5 / DOI | common field names, file format, size, hashes | the exact export layout varies; unmapped fields remain in the original record. SQL dumps are not read. |
+| annas-archive | torrent metadata JSON feed supplied with `--url` | JSON array | BTIH (fallback: AAID / URL / content hash) | display name, BTIH, magnet link, metadata URL | torrent metadata only; the full original JSON object is retained. No torrent payloads are downloaded. |
 
 Required configuration: none. `fetch.contact` is optional.
 
