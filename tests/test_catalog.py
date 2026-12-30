@@ -95,11 +95,14 @@ class AdapterTests(EngineCase):
         self.load("arxiv", self.write("a.jsonl", rows))
         self.assertEqual(self.count("documents", "year IN (1999, 2021)"), 2)
 
-    def test_iacr_and_annas_container(self):
+    def test_iacr_import_and_annas_archive_uses_dedicated_fetch(self):
         iacr = self.write("i.jsonl", [{"id": "2023/123", "title": "Lattices", "authors": ["A B"]}])
         self.assertEqual(self.load("iacr", iacr)["imported"], 1)
         aa = self.write("aa.jsonl", [{"aacid": "x1", "metadata": {"title": "Nested", "extension": "epub"}}])
-        self.assertEqual(self.load("annas-archive", aa)["imported"], 1)
+        result = self.load("annas-archive", aa)
+        self.assertEqual(result["status"], jobs.FAILED)
+        self.assertIn("catalog fetch annas-archive", result["message"])
+        self.assertEqual(self.count("documents"), 1)
 
 
 class LinkTests(EngineCase):
