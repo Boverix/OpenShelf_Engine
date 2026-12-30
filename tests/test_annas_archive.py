@@ -7,6 +7,7 @@ from unittest.mock import patch
 from openshelf import jobs
 from openshelf.adapters import get_adapter
 from openshelf.catalog.fetch import FetchRun, create_fetch
+from openshelf.database import transaction
 from openshelf.metadata import deduplicate
 
 from .support import EngineCase
@@ -39,7 +40,9 @@ class AnnasArchiveAdapterTests(EngineCase):
         self.assertIn(("btih", raw["btih"]), record.identifiers)
 
         from openshelf.catalog.torrents import upsert_many
-        self.assertEqual(upsert_many(self.conn, "annas-archive", None, [raw]), ["imported"])
+        with transaction(self.conn):
+            first = upsert_many(self.conn, "annas-archive", None, [raw])
+        self.assertEqual(first, ["imported"])
         stored = self.conn.execute(
             "SELECT original, normalized, magnet_link, torrent_size, btih FROM torrent_releases "
             "WHERE source_id = 'annas-archive'"
@@ -51,9 +54,13 @@ class AnnasArchiveAdapterTests(EngineCase):
         original = json.loads(zlib.decompress(bytes(stored["original"])).decode("utf-8"))
         self.assertEqual(original["torrent_size"], 1234)
         self.assertEqual(self.count("documents"), 0)
-        self.assertEqual(upsert_many(self.conn, "annas-archive", None, [raw]), ["skipped"])
+        with transaction(self.conn):
+            repeated = upsert_many(self.conn, "annas-archive", None, [raw])
+        self.assertEqual(repeated, ["skipped"])
         changed = {**raw, "torrent_size": 1235}
-        self.assertEqual(upsert_many(self.conn, "annas-archive", None, [changed]), ["updated"])
+        with transaction(self.conn):
+            revised = upsert_many(self.conn, "annas-archive", None, [changed])
+        self.assertEqual(revised, ["updated"])
         self.assertEqual(self.count("torrent_releases"), 1)
 
     def test_extracts_btih_from_magnet_when_missing(self):
