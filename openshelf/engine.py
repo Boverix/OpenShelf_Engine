@@ -99,6 +99,9 @@ class ImportRun:
         conn, config = self.conn, self.config
         job = jobs.get(conn, self.job_id)
         dataset = registry.get_dataset(conn, job["dataset_id"])
+        if dataset["source_id"] == "annas-archive":
+            raise OpenShelfError("Anna's Archive torrent feeds must use 'catalog fetch annas-archive'; "
+                                 "they are not bibliographic import files")
         adapter = get_adapter(dataset["source_id"])
         path = Path(dataset["path"])
 
