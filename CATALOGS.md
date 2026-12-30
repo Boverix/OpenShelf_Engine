@@ -1,6 +1,6 @@
 # Catalog adapters
 
-Every adapter reads local files. Some can also fetch them:
+Most adapters can import local files; some also fetch source data. Anna's Archive is streamed directly from HTTPS into PostgreSQL:
 
 | Source | `catalog fetch` gets | Options | Incremental update |
 |---|---|---|---|
