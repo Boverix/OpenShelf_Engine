@@ -147,6 +147,22 @@ class AnnasArchiveAdapterTests(EngineCase):
         self.assertTrue(any(f["md5"] == "0123456789abcdef0123456789abcdef" for f in libgen.files))
         self.assertIn("zlibrary", get_adapter("zlibrary").source_id)
         self.assertIn("libgen", get_adapter("libgen").source_id)
+        self.load("zlibrary", self.write("zlibrary.jsonl", [{
+            "zlibrary_id": "zlib-123", "title": "Example from Z-Library",
+            "authors": ["A. Writer"], "year": 2020, "extension": "epub",
+        }]))
+        self.assertEqual(
+            self.conn.execute("SELECT value FROM identifiers WHERE scheme = 'zlibrary'").fetchone()["value"],
+            "zlib-123",
+        )
+        self.load("libgen", self.write("libgen.jsonl", [{
+            "id": "libgen-456", "title": "Example from LibGen", "author": "B. Writer",
+            "md5": "0123456789abcdef0123456789abcdef", "extension": "pdf", "filesize": 2048,
+        }]))
+        self.assertEqual(
+            self.conn.execute("SELECT md5 FROM files WHERE source_id = 'libgen'").fetchone()["md5"],
+            "0123456789abcdef0123456789abcdef",
+        )
 
     def test_btih_does_not_merge_unrelated_bibliographic_records(self):
         # A torrent can contain a collection; its hash is not a publication ID.
