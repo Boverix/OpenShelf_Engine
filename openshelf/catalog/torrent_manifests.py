@@ -6,7 +6,6 @@ Filename-derived MD5 values are explicitly candidates, never verified hashes.
 """
 
 import hashlib
-import os
 import re
 import zlib
 from pathlib import Path
