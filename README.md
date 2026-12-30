@@ -40,7 +40,7 @@ python3 -m openshelf search "distributed systems"
 | Deduplication and unified metadata | done |
 | Offline search, CLI | done |
 | Fetching datasets (OAI-PMH, Crossref API, OpenAlex snapshot, Gutenberg) | done; see [CATALOGS](CATALOGS.md) for what has been tried against real servers |
-| Document download manager | not yet |
+| Downloading books or other documents | never, by design |
 | REST API | done; see [API](API.md) |
 | Web UI, Telegram | not yet |
 | systemd units, scheduled backups | not yet |

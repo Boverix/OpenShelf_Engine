@@ -41,6 +41,6 @@ which keep running if the API stops; their output is in `logs/jobs.log`.
 `POST /catalogs` and `/search` answer only when done (hashing a large file or a
 broad search can take a while), without blocking other requests.
 
-Differences from the specification: `/downloads` arrives with the document
-download manager, and fetching an arbitrary URL (the `custom` source) is
+Differences from the specification: there is no `/downloads`, because OpenShelf
+never downloads documents, and fetching an arbitrary URL (the `custom` source) is
 available from the command line only.

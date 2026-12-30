@@ -116,6 +116,11 @@ class FileFetchTests(FetchCase):
         with self.assertRaises(OpenShelfError):
             fetch.create_fetch(self.conn, "openalex")
 
+    def test_documents_are_never_downloaded(self):
+        for name in ("/book.pdf", "/book.epub", "/book.epub.gz"):
+            self.assertEqual(self._custom(name)["status"], jobs.FAILED, name)
+        self.assertEqual(Server.seen, [])
+
     def test_redirect_to_another_host_is_refused(self):
         self.point("gutenberg", "/pg_catalog.csv.gz")
         Server.routes["/pg_catalog.csv.gz"] = lambda h, q: (302, {"Location": "http://evil.invalid/x"}, b"")
