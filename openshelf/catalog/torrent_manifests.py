@@ -32,7 +32,7 @@ def _decode(data, pos=0, depth=0):
         if end < 0:
             raise BencodeError("unterminated integer")
         raw = data[pos + 1:end]
-        if not raw or raw in (b"-0",) or (raw.startswith(b"0") and len(raw) > 1) or (raw.startswith(b"-0")):
+        if not re.fullmatch(rb"-?(?:0|[1-9][0-9]*)", raw) or raw == b"-0":
             raise BencodeError("invalid integer")
         try:
             return int(raw), end + 1
@@ -98,12 +98,17 @@ def _text(value):
 
 
 def _files(info):
-    root = _text(info.get(b"name", b""))
+    raw_root = info.get(b"name")
+    if not isinstance(raw_root, bytes) or not raw_root:
+        raise BencodeError("torrent info dictionary has no valid name")
+    root = _text(raw_root)
     entries = info.get(b"files")
     if isinstance(entries, list):
         for index, entry in enumerate(entries):
             if not isinstance(entry, dict) or not isinstance(entry.get(b"path"), list):
                 raise BencodeError("invalid multi-file entry")
+            if any(not isinstance(part, bytes) or not part for part in entry[b"path"]):
+                raise BencodeError("invalid path component")
             parts = [root] + [_text(part) for part in entry[b"path"]]
             length = entry.get(b"length")
             if not isinstance(length, int) or length < 0:
