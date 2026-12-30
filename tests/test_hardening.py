@@ -1,6 +1,9 @@
 import unittest
 
 from openshelf import database, telegram
+from openshelf.adapters import get_adapter
+from openshelf.database import transaction
+from openshelf.metadata.store import upsert_many
 from openshelf.importers import FatalImportError, open_reader
 
 from .support import EngineCase
@@ -44,6 +47,29 @@ class MigrationTests(EngineCase):
         database.initialize(self.config).close()
         self.assertIsNotNone(self.conn.execute("SELECT to_regclass(?)", (f"{self.conn.schema}.files_md5",)).fetchone()[0])
         self.assertEqual(database.schema_version(self.conn), 7)
+
+    def test_version_4_migrates_anna_records_out_of_bibliographic_documents(self):
+        raw = {
+            "display_name": "Legacy torrent release",
+            "btih": "0123456789abcdef0123456789abcdef01234567",
+            "magnet_link": "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567",
+        }
+        record = get_adapter("annas-archive").normalize(raw)
+        with transaction(self.conn):
+            self.assertEqual(upsert_many(self.conn, "annas-archive", None, [(record, raw)]), ["imported"])
+        self.conn.execute("DROP TABLE document_torrent_links")
+        self.conn.execute("DROP TABLE torrent_files")
+        self.conn.execute("DROP TABLE torrent_manifests")
+        self.conn.execute("DROP TABLE torrent_releases")
+        self.conn.execute("UPDATE schema_info SET version = 4")
+        database.initialize(self.config).close()
+        stored = self.conn.execute("SELECT magnet_link, btih, original FROM torrent_releases").fetchone()
+        self.assertEqual(stored["magnet_link"], raw["magnet_link"])
+        self.assertEqual(stored["btih"], raw["btih"])
+        self.assertTrue(bytes(stored["original"]))
+        self.assertEqual(self.conn.execute(
+            "SELECT COUNT(*) FROM source_records WHERE source_id = 'annas-archive'").fetchone()[0], 0)
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0], 0)
 
 
 class TelegramAddressTests(unittest.TestCase):
