@@ -77,7 +77,7 @@ class TorrentManifestTests(EngineCase):
 
     def test_unknown_release_is_rejected(self):
         other = self.dir / "other.torrent"
-        info = dict(self.info, name=b"other.epub")
+        info = {**self.info, b"name": b"other.epub"}
         other.write_bytes(bencode({b"info": info}))
         with self.assertRaisesRegex(OpenShelfError, "no registered torrent release"):
             import_manifest(self.conn, other)
