@@ -148,7 +148,7 @@ class AnnasArchiveAdapterTests(EngineCase):
 
     def test_zlibrary_and_libgen_are_registered_metadata_adapters(self):
         zlibrary = get_adapter("zlibrary").normalize({
-            "zlibrary_id": "zlib-123", "title": "Example from Z-Library",
+            "id": "internal-row-123", "zlibrary_id": "zlib-123", "title": "Example from Z-Library",
             "authors": ["A. Writer"], "year": 2020, "extension": "epub",
         })
         self.assertEqual(zlibrary.external_id, "zlib-123")
