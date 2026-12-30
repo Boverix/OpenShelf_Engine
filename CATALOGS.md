@@ -12,8 +12,7 @@ Most adapters can import local files; some also fetch source data. Anna's Archiv
 | annas-archive | HTTPS JSON array streamed into PostgreSQL | `--url` | fetch again; resume from checkpoint |
 | openlibrary | search API results, up to 50,000 works | `--filter "QUERY"` required | fetch again |
 
-`zlibrary`, `libgen`, `scimag` and `scihub-refs` have no built-in fetching:
-register exports you are authorized to use. Anna's Archive accepts a user-supplied
+`zlibrary`, `libgen`, `scimag` and `scihub-refs` are registered metadata adapters for local exports you are authorized to use. They do not scrape live websites or fetch remote catalogs; register an authorized export with `catalog inspect/register`, then import it. Z-Library IDs are retained as source identifiers; LibGen MD5 values are retained as file hashes so they can later be matched to torrent manifest entries. Anna's Archive accepts a user-supplied
 HTTPS URL to its torrent metadata JSON feed (including a Wayback snapshot). The feed
 is parsed incrementally and written to PostgreSQL in batches; the complete JSON is
 not downloaded to the local archive directory. Resume requires a stable ETag or
@@ -48,7 +47,7 @@ synthetic samples**.
 | gutenberg | `pg_catalog.csv` | CSV | Text# | title, authors, language | no publication year in the catalog |
 | crossref | public data file or API results | JSONL, JSON (`items`) | DOI | title, authors, ORCID, ISBN, ISSN, journal, abstract | references and licences stay in the original record only; unpack tar releases first |
 | openalex | snapshot `data/jsonl/works` parts | JSONL(.gz) | work id | title, authors, year, DOI, PMID, abstract | each part is its own dataset; `deleted_ids.csv.gz` is not applied |
-| custom, zlibrary, libgen, scimag, scihub-refs | authorized exports | JSONL, JSON, CSV, TSV, XML | id / md5 / DOI | common field names, file format, size, hashes | the exact export layout varies; unmapped fields remain in the original record. SQL dumps are not read. |
+| custom, zlibrary, libgen, scimag, scihub-refs | authorized local exports | JSONL, JSON, CSV, TSV, XML | source ID / MD5 / DOI | common field names, file format, size, hashes | registered adapters; no live scraping or remote fetching. Z-Library IDs and LibGen MD5 hashes are preserved for cross-source linking. SQL dumps are not read. |
 | annas-archive | torrent metadata JSON feed supplied with `--url` | streamed JSON array | BTIH (fallback: AAID / URL / content hash) | display name, BTIH, magnet link, metadata URL | streamed directly into PostgreSQL; full original JSON retained. No local feed copy or torrent payload downloads. |
 
 Required configuration: none. `fetch.contact` is optional.
@@ -72,3 +71,10 @@ subclasses `Adapter`, sets `source_id`, `display_name`, `formats` and implements
 `normalize(raw)` using `self.build(...)`. It is discovered automatically; no
 database or search change is needed. Run `openshelf init` to add it to the
 registry.
+
+
+## Torrent metadata and cross-source matching
+
+Anna's Archive torrent entries are stored in `torrent_releases`, keyed by source identity and indexed by canonical BTIH. The magnet URI is a first-class `magnet_link` column as well as part of the normalized/original payload. Manifest-derived file entries belong in `torrent_files`; future document matches belong in `document_torrent_links` and must record the matching method and verification state. An MD5 extracted from a manifest filename is only a candidate until the file content is verified.
+
+Z-Library and LibGen remain separate bibliographic metadata sources. Their authorized exports can enrich the same document through normal identifier-based deduplication; a Z-Library source ID is retained as a `zlibrary` identifier, while LibGen MD5 values are stored as file hashes. The Anna's Archive torrent feed is not itself a bibliographic source and does not create placeholder documents.
