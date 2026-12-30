@@ -38,15 +38,19 @@ class AnnasArchiveAdapterTests(EngineCase):
         self.assertEqual(record.magnet_link, raw["magnet_link"])
         self.assertIn(("btih", raw["btih"]), record.identifiers)
 
-        path = self.write("aa.json", [raw])
-        result = self.load("annas-archive", path)
-        self.assertEqual(result["imported"], 1)
+        from openshelf.catalog.torrents import upsert_many
+        self.assertEqual(upsert_many(self.conn, "annas-archive", None, [raw]), ["imported"])
         stored = self.conn.execute(
-            "SELECT original, normalized FROM source_records WHERE source_id = 'annas-archive'"
+            "SELECT original, normalized, magnet_link, torrent_size, btih FROM torrent_releases "
+            "WHERE source_id = 'annas-archive'"
         ).fetchone()
+        self.assertEqual(stored["magnet_link"], raw["magnet_link"])
+        self.assertEqual(stored["btih"], raw["btih"])
+        self.assertEqual(stored["torrent_size"], 1234)
         self.assertEqual(json.loads(stored["normalized"])["magnet_link"], raw["magnet_link"])
         original = json.loads(zlib.decompress(bytes(stored["original"])).decode("utf-8"))
         self.assertEqual(original["torrent_size"], 1234)
+        self.assertEqual(self.count("documents"), 0)
 
     def test_extracts_btih_from_magnet_when_missing(self):
         magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
@@ -108,9 +112,30 @@ class AnnasArchiveAdapterTests(EngineCase):
         self.assertEqual(dataset["format"], "json")
         self.assertEqual(dataset["status"], "imported")
         stored = self.conn.execute(
-            "SELECT normalized FROM source_records WHERE source_id = 'annas-archive'"
+            "SELECT normalized, magnet_link, btih FROM torrent_releases WHERE source_id = 'annas-archive'"
         ).fetchone()
         self.assertEqual(json.loads(stored["normalized"])["magnet_link"], raw["magnet_link"])
+        self.assertEqual(stored["magnet_link"], raw["magnet_link"])
+        self.assertEqual(stored["btih"], raw["btih"])
+        self.assertEqual(self.count("documents"), 0)
+
+    def test_zlibrary_and_libgen_are_registered_metadata_adapters(self):
+        zlibrary = get_adapter("zlibrary").normalize({
+            "zlibrary_id": "zlib-123", "title": "Example from Z-Library",
+            "authors": ["A. Writer"], "year": 2020, "extension": "epub",
+        })
+        self.assertEqual(zlibrary.external_id, "zlib-123")
+        self.assertIn(("zlibrary", "zlib-123"), zlibrary.identifiers)
+
+        libgen = get_adapter("libgen").normalize({
+            "id": "libgen-456", "title": "Example from LibGen",
+            "author": "B. Writer", "md5": "0123456789abcdef0123456789abcdef",
+            "extension": "pdf", "filesize": 2048,
+        })
+        self.assertEqual(libgen.external_id, "libgen-456")
+        self.assertTrue(any(f["md5"] == "0123456789abcdef0123456789abcdef" for f in libgen.files))
+        self.assertIn("zlibrary", get_adapter("zlibrary").source_id)
+        self.assertIn("libgen", get_adapter("libgen").source_id)
 
     def test_btih_does_not_merge_unrelated_bibliographic_records(self):
         # A torrent can contain a collection; its hash is not a publication ID.
