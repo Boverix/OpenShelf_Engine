@@ -56,6 +56,14 @@ class AnnasArchiveAdapterTests(EngineCase):
         self.assertEqual(record.external_id, "legacy-1")
         self.assertEqual(record.title, "Nested title")
 
+    def test_canonicalizes_base32_btih(self):
+        hex_hash = "0123456789abcdef0123456789abcdef01234567"
+        import base64
+        base32_hash = base64.b32encode(bytes.fromhex(hex_hash)).decode().rstrip("=").lower()
+        record = self.adapter.normalize({"display_name": "Base32", "btih": base32_hash})
+        self.assertEqual(record.external_id, hex_hash)
+        self.assertIn(("btih", hex_hash), record.identifiers)
+
     def test_rejects_malformed_btih(self):
         with self.assertRaises(ValueError):
             self.adapter.normalize({"display_name": "Bad hash", "btih": "not-a-btih"})
