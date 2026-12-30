@@ -166,8 +166,6 @@ CREATE TABLE quarantine (
 );
 """
 
-SCHEMA += TORRENT_SCHEMA
-
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -292,6 +290,7 @@ def initialize(config):
         if version is None:
             conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{conn.schema}"')
             conn.execute(SCHEMA)
+            conn.execute(TORRENT_SCHEMA)
             conn.execute("CREATE TABLE schema_info (version INTEGER NOT NULL)")
             conn.execute(f"INSERT INTO schema_info VALUES ({SCHEMA_VERSION})")
             version = SCHEMA_VERSION
