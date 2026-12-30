@@ -81,7 +81,9 @@ class AnnasArchiveAdapterTests(EngineCase):
         body = json.dumps([raw]).encode()
 
         class Response(io.BytesIO):
-            headers = {"ETag": '"feed-version-1"', "Content-Length": str(len(body))}
+            def __init__(self, data):
+                super().__init__(data)
+                self.headers = {"ETag": '"feed-version-1"', "Content-Length": str(len(data))}
 
             def __enter__(self):
                 return self
