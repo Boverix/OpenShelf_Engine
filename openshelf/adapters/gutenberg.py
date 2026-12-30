@@ -23,7 +23,8 @@ class GutenbergAdapter(Adapter):
         authors = []
         for part in (raw.get("Authors") or "").split(";"):
             part = re.sub(r"\[[^\]]*\]", "", part)  # roles such as [Translator]
-            part = re.sub(r",\s*\d{0,4}\??\s*(BCE)?\s*-\s*\d{0,4}\??\s*(BCE)?\s*$", "", part.strip())
+            # Life dates: "1797-1851", "384 BCE-322 BCE", "active 1566", "jin shi 1592".
+            part = re.sub(r",\s*(?:[^,]*\d[^,]*|active [^,]*)$", "", part.strip())
             if part:
                 authors.append(part)
         kind = (raw.get("Type") or "").strip().lower()

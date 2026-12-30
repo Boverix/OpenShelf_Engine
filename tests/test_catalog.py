@@ -84,6 +84,17 @@ class AdapterTests(EngineCase):
         self.load("gutenberg", path)
         self.assertEqual(self.count("documents", "authors_text = 'Mary Wollstonecraft Shelley' AND year IS NULL"), 1)
 
+    def test_dates_as_real_servers_send_them(self):
+        path = self.write("pg.csv", [
+            "Text#,Type,Title,Language,Authors\n",
+            '1,Text,A,en,"Nennius, active 796; Gan, Bao, active 317-322; Plato, 428? BCE-348? BCE"\n'])
+        self.load("gutenberg", path)
+        self.assertEqual(self.count("documents", "authors_text = 'Nennius; Bao Gan; Plato'"), 1)
+        rows = [{"id": "2110.14689", "title": "New id", "created": "2026-12-25"},
+                {"id": "math/9901001", "title": "Old id"}]
+        self.load("arxiv", self.write("a.jsonl", rows))
+        self.assertEqual(self.count("documents", "year IN (1999, 2021)"), 2)
+
     def test_iacr_and_annas_container(self):
         iacr = self.write("i.jsonl", [{"id": "2023/123", "title": "Lattices", "authors": ["A B"]}])
         self.assertEqual(self.load("iacr", iacr)["imported"], 1)

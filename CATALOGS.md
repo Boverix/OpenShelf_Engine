@@ -13,20 +13,21 @@ Every adapter reads local files. Some can also fetch them:
 `annas-archive`, `zlibrary`, `libgen`, `scimag` and `scihub-refs` have no fetching:
 register exports you are authorized to use.
 
-The OpenAlex fetch and import were run against the real snapshot. The arXiv,
-IACR, Crossref and Gutenberg fetchers have only been run against a local test
-server.
+All five fetchers were run against the real servers with narrow requests, and
+the results imported. Gutenberg returned its whole catalog; the others a small
+slice. A full arXiv or IACR harvest has not been run.
 
 For files you register by hand, use the same `--name` with a new `--version`. Unchanged records are skipped, changed ones updated, and the
 previous version is marked `outdated`. Records that disappeared upstream are
 kept. Validate any file first with `catalog inspect SOURCE FILE`.
 
-Except for OpenAlex, the mappings were written against published field names and
-tested with synthetic samples, **not against real dataset files**.
+The arxiv, iacr, gutenberg, crossref and openalex mappings were spot-checked on
+real data. The export adapters (`custom` and below) were tested **only with
+synthetic samples**.
 
 | Source | Obtain | Formats | External id | Mapped | Limitations |
 |---|---|---|---|---|---|
-| arxiv | [bulk metadata](https://info.arxiv.org/help/bulk_data.html) or OAI-PMH | JSONL, OAI XML | arXiv id | title, authors, year, abstract, DOI, journal | versions share one record; OAI deletions are skipped, not removed |
+| arxiv | [bulk metadata](https://info.arxiv.org/help/bulk_data.html) or OAI-PMH | JSONL, OAI XML | arXiv id | title, authors, year, abstract, DOI, journal | year comes from the id (first submission); versions share one record; OAI deletions are skipped, not removed |
 | iacr | OAI-PMH from eprint.iacr.org | OAI XML, JSONL | year/number | Dublin Core fields | year is taken from the ePrint number |
 | gutenberg | `pg_catalog.csv` | CSV | Text# | title, authors, language | no publication year in the catalog |
 | crossref | public data file or API results | JSONL, JSON (`items`) | DOI | title, authors, ORCID, ISBN, ISSN, journal, abstract | references and licences stay in the original record only; unpack tar releases first |

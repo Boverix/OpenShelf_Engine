@@ -1,5 +1,11 @@
-from ..metadata import identifiers, normalize
+from ..metadata import identifiers
 from .base import Adapter, OAIMixin, as_list, register, text_of
+
+
+def _submission_year(arxiv_id):
+    """arXiv ids start with YYMM (after the archive name in pre-2007 ids)."""
+    short = int(arxiv_id.rsplit("/", 1)[-1][:2])
+    return (1900 if short >= 91 else 2000) + short
 
 
 @register
@@ -36,14 +42,10 @@ class ArxivAdapter(OAIMixin, Adapter):
                      for a in as_list(authors.get("author"))]
         else:
             names = str(authors or "").replace(" and ", ", ").split(", ")
-        versions = body.get("versions")
-        created = body.get("created")
-        if versions and isinstance(versions[0], dict):
-            created = versions[0].get("created")
         journal = text_of(body.get("journal-ref"))
         return self.build(
             raw, external_id=arxiv_id, title=text_of(body.get("title")), authors=names,
             ids=[("arxiv", arxiv_id), ("doi", (text_of(body.get("doi")) or "").split(" ")[0])],
-            year=normalize.year(created) or normalize.year(body.get("update_date")),
+            year=_submission_year(arxiv_id),
             abstract=text_of(body.get("abstract")), journal=journal, doc_type="preprint",
             location=f"https://arxiv.org/abs/{arxiv_id}")
