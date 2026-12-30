@@ -173,30 +173,26 @@ def import_manifest(conn, path, expected_btih=None):
             "imported_at=excluded.imported_at",
             (release_id, digest, zlib.compress(data, 6), len(files), True, path.name, now()),
         )
-        conn.execute("DELETE FROM torrent_files WHERE torrent_release_id = ?", (release_id,))
         for index, name, length, candidate, extension in files:
             conn.execute(
                 "INSERT INTO torrent_files (torrent_release_id, file_index, path, size_bytes, "
-                "md5_candidate, extension) VALUES (?,?,?,?,?,?)",
+                "md5_candidate, extension) VALUES (?,?,?,?,?,?) "
+                "ON CONFLICT (torrent_release_id, file_index) DO UPDATE SET path=excluded.path, "
+                "size_bytes=excluded.size_bytes, md5_candidate=excluded.md5_candidate, "
+                "extension=excluded.extension",
                 (release_id, index, name, length, candidate, extension),
             )
-        # Join only exact MD5 strings reported by a bibliographic source. The
-        # filename itself is not proof of the content hash: keep verification open.
         conn.execute(
-            "INSERT INTO document_torrent_links (document_id, torrent_file_id, match_method, "
-            "confidence, verification, created_at) "
-            "SELECT DISTINCT f.document_id, tf.id, 'md5_filename_candidate', NULL, 'unverified', ? "
-            "FROM torrent_files tf JOIN files f ON lower(f.md5) = tf.md5_candidate "
-            "WHERE tf.torrent_release_id = ? AND tf.md5_candidate IS NOT NULL "
-            "ON CONFLICT (document_id, torrent_file_id) DO NOTHING",
-            (now(), release_id),
+            "DELETE FROM torrent_files WHERE torrent_release_id = ? AND file_index >= ?",
+            (release_id, len(files)),
         )
-        linked = conn.execute(
-            "SELECT COUNT(*) FROM document_torrent_links l JOIN torrent_files tf "
-            "ON tf.id = l.torrent_file_id WHERE tf.torrent_release_id = ? "
-            "AND l.match_method = 'md5_filename_candidate'",
-            (release_id,),
-        ).fetchone()[0]
+    refresh_candidate_links(conn, release_id=release_id)
+    linked = conn.execute(
+        "SELECT COUNT(*) FROM document_torrent_links l JOIN torrent_files tf "
+        "ON tf.id = l.torrent_file_id WHERE tf.torrent_release_id = ? "
+        "AND l.match_method = 'md5_filename_candidate'",
+        (release_id,),
+    ).fetchone()[0]
     return {"status": "imported", "files": len(files), "candidate_links": linked, "btih": btih}
 
 
