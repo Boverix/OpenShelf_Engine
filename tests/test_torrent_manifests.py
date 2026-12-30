@@ -1,0 +1,102 @@
+import hashlib
+import json
+import tempfile
+import unittest
+import zlib
+from pathlib import Path
+
+from openshelf.catalog.torrent_manifests import BencodeError, import_manifest
+from openshelf.catalog.torrents import upsert_many
+from openshelf.database import transaction
+from openshelf.errors import OpenShelfError
+
+from .support import EngineCase
+
+
+def bencode(value):
+    if isinstance(value, int):
+        return b"i" + str(value).encode() + b"e"
+    if isinstance(value, bytes):
+        return str(len(value)).encode() + b":" + value
+    if isinstance(value, list):
+        return b"l" + b"".join(bencode(item) for item in value) + b"e"
+    if isinstance(value, dict):
+        return b"d" + b"".join(bencode(k) + bencode(value[k]) for k in sorted(value)) + b"e"
+    raise TypeError(type(value))
+
+
+class TorrentManifestTests(EngineCase):
+    def setUp(self):
+        super().setUp()
+        self.md5 = "0123456789abcdef0123456789abcdef"
+        self.info = {
+            b"length": 4096,
+            b"name": (self.md5 + ".epub").encode(),
+            b"piece length": 16384,
+            b"pieces": b"x" * 20,
+        }
+        self.manifest = bencode({b"announce": b"https://tracker.invalid/announce", b"info": self.info})
+        self.btih = hashlib.sha1(bencode(self.info)).hexdigest()
+        self.path = self.dir / "sample.torrent"
+        self.path.write_bytes(self.manifest)
+        with transaction(self.conn):
+            self.assertEqual(upsert_many(self.conn, "annas-archive", None, [{
+                "display_name": "Manifest test release",
+                "btih": self.btih,
+                "magnet_link": f"magnet:?xt=urn:btih:{self.btih}",
+            }]), ["imported"])
+
+    def test_import_verifies_infohash_and_builds_md5_candidate_links(self):
+        self.load("libgen", self.write("libgen.jsonl", [{
+            "id": "lg-1", "title": "Example e-book", "author": "A. Author",
+            "md5": self.md5, "extension": "epub", "filesize": 4096,
+        }]))
+        result = import_manifest(self.conn, self.path, self.btih)
+        self.assertEqual(result["status"], "imported")
+        self.assertEqual((result["files"], result["candidate_links"]), (1, 1))
+        file = self.conn.execute("SELECT * FROM torrent_files").fetchone()
+        self.assertEqual(file["md5_candidate"], self.md5)
+        self.assertEqual(file["size_bytes"], 4096)
+        link = self.conn.execute("SELECT * FROM document_torrent_links").fetchone()
+        self.assertEqual(link["match_method"], "md5_filename_candidate")
+        self.assertEqual(link["verification"], "unverified")
+        cached = self.conn.execute("SELECT * FROM torrent_manifests").fetchone()
+        self.assertEqual(cached["sha256"], hashlib.sha256(self.manifest).hexdigest())
+        self.assertEqual(zlib.decompress(bytes(cached["original"])), self.manifest)
+        self.assertTrue(cached["infohash_verified"])
+
+    def test_reimport_is_idempotent(self):
+        self.assertEqual(import_manifest(self.conn, self.path)["status"], "imported")
+        self.assertEqual(import_manifest(self.conn, self.path)["status"], "unchanged")
+        self.assertEqual(self.count("torrent_files"), 1)
+
+    def test_wrong_infohash_is_rejected(self):
+        with self.assertRaisesRegex(OpenShelfError, "does not match"):
+            import_manifest(self.conn, self.path, "0" * 40)
+
+    def test_unknown_release_is_rejected(self):
+        other = self.dir / "other.torrent"
+        info = dict(self.info, name=b"other.epub")
+        other.write_bytes(bencode({b"info": info}))
+        with self.assertRaisesRegex(OpenShelfError, "no registered torrent release"):
+            import_manifest(self.conn, other)
+
+    def test_v2_only_and_malformed_manifests_are_rejected(self):
+        v2 = self.dir / "v2.torrent"
+        v2.write_bytes(bencode({b"info": {b"meta version": 2, b"name": b"v2"}}))
+        with self.assertRaisesRegex(OpenShelfError, "v1 or hybrid"):
+            import_manifest(self.conn, v2)
+        malformed = self.dir / "bad.torrent"
+        malformed.write_bytes(b"d4:info")
+        with self.assertRaises(BencodeError):
+            import_manifest(self.conn, malformed)
+
+    def test_manifest_size_limit_is_enforced(self):
+        huge = self.dir / "huge.torrent"
+        huge.write_bytes(b"x" * (64 * 1024 * 1024 + 1))
+        with self.assertRaisesRegex(OpenShelfError, "manifest size"):
+            import_manifest(self.conn, huge)
+
+
+if __name__ == "__main__":
+    unittest.main()
