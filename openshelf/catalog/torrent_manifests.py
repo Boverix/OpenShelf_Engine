@@ -125,8 +125,12 @@ def import_manifest(conn, path, expected_btih=None):
     if size <= 0 or size > MAX_MANIFEST_BYTES:
         raise OpenShelfError(f"manifest size must be between 1 byte and {MAX_MANIFEST_BYTES:,} bytes")
     data = path.read_bytes()
-    top, info_raw = _top_level(data)
-    info = top[b"info"]
+    try:
+        top, info_raw = _top_level(data)
+        info = top[b"info"]
+        files = list(_files(info))
+    except BencodeError as exc:
+        raise OpenShelfError(f"invalid torrent manifest: {exc}") from exc
     if not isinstance(info.get(b"pieces"), bytes):
         raise OpenShelfError("only BitTorrent v1 or hybrid manifests with a v1 infohash are supported")
     btih = hashlib.sha1(info_raw).hexdigest()
@@ -137,14 +141,15 @@ def import_manifest(conn, path, expected_btih=None):
         raise OpenShelfError(f"no registered torrent release matches manifest BTIH {btih}")
     release_id = release["id"]
     digest = hashlib.sha256(data).hexdigest()
-    files = []
-    for index, name, length in _files(info):
+    indexed_files = []
+    for index, name, length in files:
         match = MD5_IN_NAME.search(Path(name).name)
         candidate = match.group(0).lower() if match else None
         extension = Path(name).suffix.lower().lstrip(".") or None
-        files.append((index, name, length, candidate, extension))
-        if len(files) > MAX_FILES:
+        indexed_files.append((index, name, length, candidate, extension))
+        if len(indexed_files) > MAX_FILES:
             raise OpenShelfError("torrent manifest contains too many files")
+    files = indexed_files
     with transaction(conn, exclusive=True):
         old = conn.execute(
             "SELECT sha256 FROM torrent_manifests WHERE torrent_release_id = ?", (release_id,)
