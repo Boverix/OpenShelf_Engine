@@ -128,11 +128,14 @@ def import_manifest(conn, path, expected_btih=None):
     try:
         top, info_raw = _top_level(data)
         info = top[b"info"]
-        files = list(_files(info))
     except BencodeError as exc:
         raise OpenShelfError(f"invalid torrent manifest: {exc}") from exc
     if not isinstance(info.get(b"pieces"), bytes):
         raise OpenShelfError("only BitTorrent v1 or hybrid manifests with a v1 infohash are supported")
+    try:
+        files = list(_files(info))
+    except BencodeError as exc:
+        raise OpenShelfError(f"invalid torrent manifest: {exc}") from exc
     btih = hashlib.sha1(info_raw).hexdigest()
     if expected_btih and expected_btih.strip().lower() != btih:
         raise OpenShelfError(f"manifest infohash {btih} does not match requested BTIH {expected_btih}")
