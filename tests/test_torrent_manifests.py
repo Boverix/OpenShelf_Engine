@@ -66,6 +66,31 @@ class TorrentManifestTests(EngineCase):
         self.assertEqual(zlib.decompress(bytes(cached["original"])), self.manifest)
         self.assertTrue(cached["infohash_verified"])
 
+    def test_multi_file_manifest_paths_are_indexed(self):
+        info = {
+            b"name": b"collection",
+            b"piece length": 16384,
+            b"pieces": b"y" * 20,
+            b"files": [{
+                b"length": 2048,
+                b"path": [b"books", (self.md5 + ".pdf").encode()],
+            }],
+        }
+        btih = hashlib.sha1(bencode(info)).hexdigest()
+        with transaction(self.conn):
+            self.assertEqual(upsert_many(self.conn, "annas-archive", None, [{
+                "display_name": "Multi-file test release", "btih": btih,
+                "magnet_link": f"magnet:?xt=urn:btih:{btih}",
+            }]), ["imported"])
+        path = self.dir / "multi.torrent"
+        path.write_bytes(bencode({b"info": info}))
+        result = import_manifest(self.conn, path)
+        self.assertEqual(result["files"], 1)
+        file = self.conn.execute("SELECT path, md5_candidate FROM torrent_files WHERE torrent_release_id = "
+                                 "(SELECT id FROM torrent_releases WHERE btih = ?)", (btih,)).fetchone()
+        self.assertEqual(file["path"], "collection/books/" + self.md5 + ".pdf")
+        self.assertEqual(file["md5_candidate"], self.md5)
+
     def test_reimport_is_idempotent(self):
         self.assertEqual(import_manifest(self.conn, self.path)["status"], "imported")
         self.assertEqual(import_manifest(self.conn, self.path)["status"], "unchanged")
