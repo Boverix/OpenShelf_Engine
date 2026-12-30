@@ -198,3 +198,28 @@ def import_manifest(conn, path, expected_btih=None):
             (release_id,),
         ).fetchone()[0]
     return {"status": "imported", "files": len(files), "candidate_links": linked, "btih": btih}
+
+
+def refresh_candidate_links(conn, release_id=None):
+    """Reconcile unverified filename-MD5 candidates with imported bibliographic file hashes."""
+    scope, params = (" AND tf.torrent_release_id = ?", (release_id,)) if release_id is not None else ("", ())
+    stamp = now()
+    with transaction(conn, exclusive=True):
+        conn.execute(
+            "DELETE FROM document_torrent_links l USING torrent_files tf "
+            "WHERE l.torrent_file_id = tf.id AND l.match_method = 'md5_filename_candidate' "
+            "AND l.verification = 'unverified'" + scope +
+            " AND NOT EXISTS (SELECT 1 FROM files f WHERE f.document_id = l.document_id "
+            "AND f.md5 = tf.md5_candidate)",
+            params,
+        )
+        cursor = conn.execute(
+            "INSERT INTO document_torrent_links (document_id, torrent_file_id, match_method, "
+            "confidence, verification, created_at) "
+            "SELECT DISTINCT f.document_id, tf.id, 'md5_filename_candidate', NULL, 'unverified', ? "
+            "FROM files f JOIN torrent_files tf ON f.md5 = tf.md5_candidate "
+            "WHERE tf.md5_candidate IS NOT NULL" + scope +
+            " ON CONFLICT (document_id, torrent_file_id) DO NOTHING",
+            (stamp, *params),
+        )
+    return cursor.rowcount
