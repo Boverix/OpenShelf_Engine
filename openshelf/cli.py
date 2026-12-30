@@ -109,6 +109,14 @@ def build_parser():
     for name, text in (("pause", "pause a job"), ("resume", "resume a job"), ("cancel", "cancel a job")):
         catalog.add_parser(name, help=text).add_argument("job_id", type=int)
     catalog.add_parser("verify", help="re-check dataset checksums").add_argument("source")
+    tq = catalog.add_parser("torrent", help="search torrent releases and manifest candidates")
+    tq_actions = tq.add_subparsers(dest="torrent_action", required=True)
+    p = tq_actions.add_parser("search", help="search by BTIH, MD5 candidate or document ID")
+    group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--btih", help="canonical 40-character hexadecimal BTIH")
+    group.add_argument("--md5", help="32-character MD5 value")
+    group.add_argument("--document-id", type=int, help="bibliographic document ID")
+    p.add_argument("--limit", type=int, default=50)
     tm = catalog.add_parser("torrent-manifest", help="import and index a .torrent metadata manifest")
     tm_actions = tm.add_subparsers(dest="manifest_action", required=True)
     p = tm_actions.add_parser("import", help="verify and cache a .torrent manifest; never fetch payload files")
@@ -299,6 +307,41 @@ def cmd_catalog(conn, config, args):
         print(jobs.request(conn, args.job_id, args.action))
     elif args.action == "resume":
         return run_jobs(conn, config, [args.job_id])
+    elif args.action == "torrent":
+        if not 1 <= args.limit <= 1000:
+            raise OpenShelfError("--limit must be between 1 and 1000")
+        if args.btih:
+            btih = args.btih.lower().removeprefix("urn:btih:")
+            if len(btih) != 40 or any(ch not in "0123456789abcdef" for ch in btih):
+                raise OpenShelfError("--btih must be a canonical 40-character hexadecimal hash")
+            sql = ("SELECT r.btih, r.display_name, r.magnet_link, tf.file_index, tf.path, "
+                   "tf.size_bytes, tf.md5_candidate, l.document_id, l.match_method, "
+                   "l.confidence, l.verification FROM torrent_releases r "
+                   "LEFT JOIN torrent_files tf ON tf.torrent_release_id = r.id "
+                   "LEFT JOIN document_torrent_links l ON l.torrent_file_id = tf.id "
+                   "WHERE r.btih = ? ORDER BY tf.file_index LIMIT ?")
+            params = (btih, args.limit)
+        elif args.md5:
+            md5 = args.md5.lower()
+            if len(md5) != 32 or any(ch not in "0123456789abcdef" for ch in md5):
+                raise OpenShelfError("--md5 must be a 32-character hexadecimal hash")
+            sql = ("SELECT r.btih, r.display_name, r.magnet_link, tf.file_index, tf.path, "
+                   "tf.size_bytes, tf.md5_candidate, l.document_id, l.match_method, "
+                   "l.confidence, l.verification FROM torrent_files tf "
+                   "JOIN torrent_releases r ON r.id = tf.torrent_release_id "
+                   "LEFT JOIN document_torrent_links l ON l.torrent_file_id = tf.id "
+                   "WHERE tf.md5_candidate = ? ORDER BY r.btih, tf.file_index LIMIT ?")
+            params = (md5, args.limit)
+        else:
+            sql = ("SELECT r.btih, r.display_name, r.magnet_link, tf.file_index, tf.path, "
+                   "tf.size_bytes, tf.md5_candidate, l.document_id, l.match_method, "
+                   "l.confidence, l.verification FROM document_torrent_links l "
+                   "JOIN torrent_files tf ON tf.id = l.torrent_file_id "
+                   "JOIN torrent_releases r ON r.id = tf.torrent_release_id "
+                   "WHERE l.document_id = ? ORDER BY r.btih, tf.file_index LIMIT ?")
+            params = (args.document_id, args.limit)
+        rows = conn.execute(sql, params).fetchall()
+        print(json.dumps([dict(zip(row.keys(), row)) for row in rows], indent=2, ensure_ascii=False))
     elif args.action == "torrent-manifest":
         result = torrent_manifests.import_manifest(conn, args.file, args.btih)
         print(json.dumps(result, indent=2))
