@@ -1,8 +1,10 @@
 import io
 import json
 import unittest
+import zlib
 from unittest.mock import patch
 
+from openshelf import jobs
 from openshelf.adapters import get_adapter
 from openshelf.catalog.fetch import FetchRun, create_fetch
 from openshelf.metadata import deduplicate
@@ -43,7 +45,8 @@ class AnnasArchiveAdapterTests(EngineCase):
             "SELECT original, normalized FROM source_records WHERE source_id = 'annas-archive'"
         ).fetchone()
         self.assertEqual(json.loads(stored["normalized"])["magnet_link"], raw["magnet_link"])
-        self.assertEqual(json.loads(bytes(stored["original"]).decode())["torrent_size"], 1234)
+        original = json.loads(zlib.decompress(bytes(stored["original"])).decode("utf-8"))
+        self.assertEqual(original["torrent_size"], 1234)
 
     def test_extracts_btih_from_magnet_when_missing(self):
         magnet = "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"
@@ -71,7 +74,6 @@ class AnnasArchiveAdapterTests(EngineCase):
         with self.assertRaises(ValueError):
             self.adapter.normalize({"display_name": "Bad hash", "btih": "not-a-btih"})
 
-
     def test_fetch_streams_into_database_without_local_json_copy(self):
         raw = {
             "display_name": "Streamed title",
@@ -98,7 +100,7 @@ class AnnasArchiveAdapterTests(EngineCase):
         with patch("openshelf.catalog.fetch.Client.open", return_value=Response(body)):
             result = FetchRun(self.conn, self.config, job_id).run()
 
-        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["status"], jobs.COMPLETED)
         dataset = self.conn.execute(
             "SELECT path, format, status FROM datasets WHERE source_id = 'annas-archive'"
         ).fetchone()
@@ -113,5 +115,3 @@ class AnnasArchiveAdapterTests(EngineCase):
     def test_btih_does_not_merge_unrelated_bibliographic_records(self):
         # A torrent can contain a collection; its hash is not a publication ID.
         self.assertNotIn("btih", deduplicate.STRONG_SCHEMES)
-
-
