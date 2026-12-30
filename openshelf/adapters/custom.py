@@ -9,7 +9,7 @@ import re
 from .base import Adapter, as_list, register
 
 ALIASES = {
-    "external_id": ("id", "record_id", "zlibrary_id", "zlibraryid", "aacid", "md5", "doi"),
+    "external_id": ("zlibrary_id", "zlibraryid", "id", "record_id", "aacid", "md5", "doi"),
     "title": ("title",),
     "authors": ("authors", "author", "creator"),
     "year": ("year", "publication_year", "date", "published"),
