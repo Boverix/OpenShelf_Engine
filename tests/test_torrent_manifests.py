@@ -92,6 +92,25 @@ class TorrentManifestTests(EngineCase):
         self.assertEqual(file["path"], "collection/books/" + self.md5 + ".pdf")
         self.assertEqual(file["md5_candidate"], self.md5)
 
+    def test_manifest_refresh_preserves_verified_file_links(self):
+        self.load("libgen", self.write("verified-libgen.jsonl", [{
+            "id": "verified-lg-1", "title": "Verified link book", "md5": self.md5,
+            "extension": "epub",
+        }]))
+        import_manifest(self.conn, self.path)
+        before = self.conn.execute("SELECT torrent_file_id FROM document_torrent_links").fetchone()
+        self.conn.execute("UPDATE document_torrent_links SET verification = 'verified'")
+        revised = self.dir / "revised.torrent"
+        revised.write_bytes(bencode({
+            b"announce": b"https://different-tracker.invalid/announce",
+            b"info": self.info,
+        }))
+        result = import_manifest(self.conn, revised)
+        after = self.conn.execute("SELECT torrent_file_id, verification FROM document_torrent_links").fetchone()
+        self.assertEqual(result["status"], "imported")
+        self.assertEqual(after["torrent_file_id"], before["torrent_file_id"])
+        self.assertEqual(after["verification"], "verified")
+
     def test_metadata_import_after_manifest_refreshes_candidate_links(self):
         result = import_manifest(self.conn, self.path)
         self.assertEqual(result["candidate_links"], 0)
