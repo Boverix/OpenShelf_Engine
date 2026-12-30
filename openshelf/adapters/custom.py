@@ -89,7 +89,6 @@ def _mapped(source_id, display_name, description, doc_type, notes):
 
 
 _NOTE = "Metadata only, from exports you are authorized to use."
-_mapped("annas-archive", "Anna's Archive", "Book and document metadata export", None, _NOTE)
 _mapped("zlibrary", "Z-Library", "Book metadata export", "book", _NOTE)
 _mapped("libgen", "LibGen", "Book and paper metadata export", None, _NOTE)
 _mapped("scimag", "SciMag", "Scientific article metadata", "article", _NOTE)
