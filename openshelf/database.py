@@ -22,7 +22,7 @@ OperationalError = psycopg.OperationalError if psycopg else OSError
 
 TORRENT_SCHEMA = "\nCREATE TABLE IF NOT EXISTS torrent_releases (\n    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n    source_id TEXT NOT NULL REFERENCES sources(id),\n    dataset_id BIGINT REFERENCES datasets(id),\n    external_id TEXT NOT NULL,\n    btih TEXT,\n    display_name TEXT NOT NULL,\n    group_name TEXT,\n    top_level_group_name TEXT,\n    magnet_link TEXT,\n    source_url TEXT,\n    torrent_size BIGINT,\n    data_size BIGINT,\n    num_files BIGINT,\n    is_metadata BOOLEAN,\n    obsolete BOOLEAN,\n    record_hash BYTEA NOT NULL,\n    original BYTEA NOT NULL,\n    normalized TEXT NOT NULL,\n    imported_at TEXT NOT NULL,\n    UNIQUE (source_id, external_id)\n);\nCREATE UNIQUE INDEX IF NOT EXISTS torrent_releases_btih ON torrent_releases(btih) WHERE btih IS NOT NULL;\nCREATE INDEX IF NOT EXISTS torrent_releases_group ON torrent_releases(top_level_group_name, group_name);\nCREATE TABLE IF NOT EXISTS torrent_files (\n    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,\n    torrent_release_id BIGINT NOT NULL REFERENCES torrent_releases(id) ON DELETE CASCADE,\n    file_index INTEGER NOT NULL,\n    path TEXT NOT NULL,\n    size_bytes BIGINT,\n    md5_candidate TEXT,\n    extension TEXT,\n    UNIQUE (torrent_release_id, file_index)\n);\nCREATE INDEX IF NOT EXISTS torrent_files_md5 ON torrent_files(md5_candidate) WHERE md5_candidate IS NOT NULL;\nCREATE INDEX IF NOT EXISTS torrent_files_extension ON torrent_files(extension);\nCREATE TABLE IF NOT EXISTS document_torrent_links (\n    document_id BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,\n    torrent_file_id BIGINT NOT NULL REFERENCES torrent_files(id) ON DELETE CASCADE,\n    file_aacid TEXT,\n    match_method TEXT NOT NULL,\n    confidence DOUBLE PRECISION,\n    verification TEXT NOT NULL DEFAULT 'unverified',\n    created_at TEXT NOT NULL,\n    PRIMARY KEY (document_id, torrent_file_id)\n);\nCREATE INDEX IF NOT EXISTS document_torrent_links_file ON document_torrent_links(torrent_file_id);\nCREATE TABLE IF NOT EXISTS torrent_manifests (\n    torrent_release_id BIGINT PRIMARY KEY REFERENCES torrent_releases(id) ON DELETE CASCADE,\n    sha256 TEXT NOT NULL,\n    original BYTEA NOT NULL,\n    file_count INTEGER NOT NULL,\n    infohash_verified BOOLEAN NOT NULL,\n    source_name TEXT,\n    imported_at TEXT NOT NULL\n);\n"
 
-SCHEMA_VERSION = 6  # versions 1 and 2 were SQLite
+SCHEMA_VERSION = 7  # versions 1 and 2 were SQLite
 MIGRATIONS = {
     # datasets.fetched; earlier fetch jobs say which datasets they registered
     3: """ALTER TABLE datasets ADD COLUMN fetched INTEGER NOT NULL DEFAULT 0;
@@ -58,7 +58,8 @@ WHERE d.id IN (SELECT document_id FROM removed)
         sha256 TEXT NOT NULL, original BYTEA NOT NULL, file_count INTEGER NOT NULL,
         infohash_verified BOOLEAN NOT NULL, source_name TEXT, imported_at TEXT NOT NULL
     );""",
-}
+    6: "CREATE INDEX IF NOT EXISTS files_md5 ON files(md5) WHERE md5 IS NOT NULL;",
+
 
 SCHEMA = """
 CREATE SEQUENCE record_changes;
@@ -138,6 +139,7 @@ CREATE TABLE files (
 );
 CREATE INDEX files_document ON files(document_id);
 CREATE INDEX files_record ON files(source_record_id);
+CREATE INDEX files_md5 ON files(md5) WHERE md5 IS NOT NULL;
 CREATE TABLE duplicate_candidates (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     document_a BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
