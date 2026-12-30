@@ -5,7 +5,7 @@ import json
 import unittest
 import zlib
 
-from openshelf.catalog.torrent_manifests import BencodeError, import_manifest
+from openshelf.catalog.torrent_manifests import import_manifest
 from openshelf.catalog.torrents import upsert_many
 from openshelf.database import transaction
 from openshelf.errors import OpenShelfError
@@ -89,7 +89,7 @@ class TorrentManifestTests(EngineCase):
             import_manifest(self.conn, v2)
         malformed = self.dir / "bad.torrent"
         malformed.write_bytes(b"d4:info")
-        with self.assertRaises(BencodeError):
+        with self.assertRaisesRegex(OpenShelfError, "invalid torrent manifest"):
             import_manifest(self.conn, malformed)
 
     def test_cli_import_and_search(self):
