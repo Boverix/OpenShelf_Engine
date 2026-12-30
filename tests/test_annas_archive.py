@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from openshelf import jobs
 from openshelf.adapters import get_adapter
+from openshelf.catalog import registry
 from openshelf.catalog.fetch import FetchRun, create_fetch
 from openshelf.database import transaction
 from openshelf.metadata import deduplicate
@@ -129,6 +130,8 @@ class AnnasArchiveAdapterTests(EngineCase):
         self.assertEqual(stored["magnet_link"], raw["magnet_link"])
         self.assertEqual(stored["btih"], raw["btih"])
         self.assertEqual(self.count("documents"), 0)
+        source = next(item for item in registry.list_sources(self.conn) if item["id"] == "annas-archive")
+        self.assertEqual(source["records"], 1)
 
     def test_zlibrary_and_libgen_are_registered_metadata_adapters(self):
         zlibrary = get_adapter("zlibrary").normalize({
