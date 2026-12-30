@@ -5,7 +5,6 @@ import json
 import zlib
 
 from ..adapters import get_adapter
-from .. import database
 from ..database import now
 
 
