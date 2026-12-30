@@ -288,7 +288,7 @@ class FetchRun:
                                     "INSERT INTO import_errors (job_id, source_id, dataset, record_number, "
                                     "category, description, created_at) VALUES (?,?,?,?,?,?,?)",
                                     (self.job_id, self.source_id, "torrents.json", record_number,
-                                     error.category, error.description.replace("\\x00", ""), database.now()))
+                                     error.category, error.description.replace("\x00", ""), database.now()))
                         last = items[-1][0]
                         self.conn.execute(
                             "INSERT INTO checkpoints (dataset_id, job_id, source_id, path, sha256, last_record, "
