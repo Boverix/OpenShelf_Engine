@@ -230,7 +230,9 @@ class FetchRun:
     def _annas_archive(self):
         """Stream the torrent JSON array directly into PostgreSQL; never spool it to disk."""
         url = self.options.get("url") or self.adapter.fetch_url
-        version = self.params["started"]
+        # A new job gets a distinct dataset version; retries of this job keep
+        # the same dataset/checkpoint, while a fresh job can adopt a new ETag.
+        version = f"{self.params['started']}-{self.job_id}"
         dataset_id = registry.save_dataset(
             self.conn, self.source_id, "torrents.json", version,
             url=url, path=None, format="json", status=registry.AVAILABLE)
