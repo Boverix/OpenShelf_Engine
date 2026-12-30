@@ -19,14 +19,17 @@ from ..adapters import get_adapter
 from .. import database
 from ..database import transaction
 from ..errors import OpenShelfError, ResourceError
-from ..importers import detect_format
+from ..importers import detect_format, FatalImportError, RecordError
+from ..importers.jsonfile import records as json_records
+from ..metadata.store import upsert_many
+from types import SimpleNamespace
 from ..importers.xml import EntityGuard
 from . import inspector, registry
 from .downloader import Client, FetchError, Stopped, discard_partial
 
 log = logging.getLogger("openshelf.fetch")
 
-OPTIONS = {"file": ("url",), "openalex": ("since", "max_files"), "oai": ("since", "until", "set"),
+OPTIONS = {"file": ("url",), "annas_archive": ("url",), "openalex": ("since", "max_files"), "oai": ("since", "until", "set"),
            "crossref": ("since", "until", "filter"), "openlibrary": ("filter",)}
 OPENLIBRARY_PAGE, OPENLIBRARY_MAX = 500, 50000
 
@@ -68,7 +71,9 @@ def create_fetch(conn, source_id, then_import=False, **options):
                 datetime.strptime(params[name], "%Y-%m-%d")
             except ValueError:
                 raise OpenShelfError(f"{name} must be YYYY-MM-DD") from None
-    if kind == "file" and not (params.get("url") or adapter.fetch_url):
+    if kind == "annas_archive" and then_import:
+        raise OpenShelfError("Anna's Archive feed is imported while it is streamed; omit --import")
+    if kind in ("file", "annas_archive") and not (params.get("url") or adapter.fetch_url):
         raise OpenShelfError(f"{source_id} needs a URL")
     if kind == "openalex" and not ({"since", "max_files"} & set(params)):
         raise OpenShelfError("the full OpenAlex works snapshot is hundreds of GB; limit it with a "
@@ -221,6 +226,115 @@ class FetchRun:
         self.client.download(url, destination, limit, on_bytes, self.check_space)
 
     # --- one method per fetch kind; each returns the watermark ---------
+
+    def _annas_archive(self):
+        """Stream the torrent JSON array directly into PostgreSQL; never spool it to disk."""
+        url = self.options.get("url") or self.adapter.fetch_url
+        version = self.params["started"]
+        dataset_id = registry.save_dataset(
+            self.conn, self.source_id, "torrents.json", version,
+            url=url, path=None, format="json", status=registry.AVAILABLE)
+        self.datasets.append(dataset_id)
+        checkpoint = self.conn.execute(
+            "SELECT * FROM checkpoints WHERE dataset_id = ?", (dataset_id,)).fetchone()
+        start_record = checkpoint["last_record"] if checkpoint else 0
+        counts = ({name: checkpoint[name] for name in ("imported", "updated", "skipped", "errors")}
+                  if checkpoint else dict.fromkeys(("imported", "updated", "skipped", "errors"), 0))
+
+        def consume():
+            with self.client.open(url) as response:
+                etag = response.headers.get("ETag", "")
+                modified = response.headers.get("Last-Modified", "")
+                validator = etag if etag and not etag.startswith("W/") else modified
+                if not validator:
+                    raise FetchError("Anna's Archive feed must provide a stable ETag or Last-Modified header "
+                                     "to support safe checkpoint/resume")
+                validator = ("etag:" if validator == etag else "last-modified:") + validator
+                if checkpoint and checkpoint["sha256"] != validator:
+                    raise FetchError("the feed changed since the last checkpoint; start a new fetch job "
+                                     "instead of resuming a different snapshot")
+                total = response.headers.get("Content-Length", "")
+                total = int(total) if total.isdigit() else None
+                reader = SimpleNamespace(max_record_bytes=self.config.get("imports", "max_record_mb") * 1024 * 1024)
+                number, batch = 0, []
+
+                def commit(items):
+                    nonlocal counts
+                    ready, failures = [], []
+                    for record_number, item in items:
+                        if isinstance(item, RecordError):
+                            failures.append((record_number, item))
+                            continue
+                        try:
+                            record = self.adapter.normalize(item)
+                            if record is not None:
+                                ready.append((record_number, record, item))
+                            else:
+                                counts["skipped"] += 1
+                        except Exception as exc:
+                            failures.append((record_number, RecordError(type(exc).__name__, str(exc))))
+                    with transaction(self.conn, exclusive=True):
+                        outcomes = upsert_many(self.conn, self.source_id, dataset_id,
+                                               [(record, raw) for _, record, raw in ready])
+                        for (record_number, _, _), outcome in zip(ready, outcomes):
+                            if isinstance(outcome, Exception):
+                                failures.append((record_number, RecordError(type(outcome).__name__, str(outcome))))
+                            else:
+                                counts[outcome] += 1
+                        for record_number, error in failures:
+                            counts["errors"] += 1
+                            if counts["errors"] <= self.config.get("imports", "max_logged_errors"):
+                                self.conn.execute(
+                                    "INSERT INTO import_errors (job_id, source_id, dataset, record_number, "
+                                    "category, description, created_at) VALUES (?,?,?,?,?,?,?)",
+                                    (self.job_id, self.source_id, "torrents.json", record_number,
+                                     error.category, error.description.replace("\\x00", ""), database.now()))
+                        last = items[-1][0]
+                        self.conn.execute(
+                            "INSERT INTO checkpoints (dataset_id, job_id, source_id, path, sha256, last_record, "
+                            "imported, updated, skipped, errors, status, saved_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
+                            "ON CONFLICT (dataset_id) DO UPDATE SET job_id=excluded.job_id, path=excluded.path, "
+                            "sha256=excluded.sha256, last_record=excluded.last_record, imported=excluded.imported, "
+                            "updated=excluded.updated, skipped=excluded.skipped, errors=excluded.errors, "
+                            "status=excluded.status, saved_at=excluded.saved_at",
+                            (dataset_id, self.job_id, self.source_id, url, validator, last,
+                             counts["imported"], counts["updated"], counts["skipped"], counts["errors"],
+                             jobs.RUNNING, database.now()))
+                        registry.set_dataset(self.conn, dataset_id, status=registry.PARTIAL)
+                        jobs.update(self.conn, self.job_id, stage="streaming and importing",
+                                    current_record=last, done=last, total=total,
+                                    imported=counts["imported"], updated=counts["updated"],
+                                    skipped=counts["skipped"], errors=counts["errors"])
+                    self.tick(force=True, current_record=last, done=last, total=total,
+                              imported=counts["imported"], updated=counts["updated"],
+                              skipped=counts["skipped"], errors=counts["errors"])
+
+                try:
+                    for item in json_records(response, reader):
+                        number += 1
+                        if number <= start_record:
+                            continue
+                        batch.append((number, item))
+                        if len(batch) >= self.config.get("imports", "batch_size"):
+                            commit(batch)
+                            batch = []
+                    if batch:
+                        commit(batch)
+                except FatalImportError as exc:
+                    if "ends unexpectedly" in str(exc):
+                        raise ConnectionError(str(exc)) from exc
+                    raise
+                if number < start_record:
+                    raise FetchError("feed has fewer records than the saved checkpoint")
+                with transaction(self.conn):
+                    registry.set_dataset(self.conn, dataset_id, status=registry.IMPORTED, record_count=number)
+                    self.conn.execute("UPDATE checkpoints SET status = ?, saved_at = ? WHERE dataset_id = ?",
+                                      (jobs.COMPLETED, database.now(), dataset_id))
+                    self.conn.execute("UPDATE sources SET last_sync = ? WHERE id = ?",
+                                      (database.now(), self.source_id))
+                return version
+
+        return self.client.retrying(url, consume)
 
     def _file(self):
         url = self.options.get("url") or self.adapter.fetch_url
