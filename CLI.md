@@ -16,6 +16,7 @@ show DOCUMENT_ID
 jobs list | status JOB_ID | errors JOB_ID
 duplicates list | merge ID | reject ID
 database check | backup [DESTINATION]
+api serve [--host H --port P --allow-remote] | api token
 ```
 
 Text search matches word prefixes and requires every word. Exit codes: 0

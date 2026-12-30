@@ -25,6 +25,8 @@ YAML features are not supported, which avoids a third-party parser.
 | fetch.request_delay_seconds | 3 | pause between API pages |
 | fetch.contact | empty | address added to the User-Agent; sent to catalog servers only if you set it |
 | storage.max_archives_gb | 250 | fetches wait above this |
+| api.host / api.port | 127.0.0.1 / 8750 | API address |
+| api.token_file | data/api.token | access token (or `OPENSHELF_API_TOKEN`) |
 | progress.update_interval_seconds | 3 | progress refresh |
 | logging.level / directory | INFO / logs | rotating log file |
 

@@ -33,7 +33,8 @@ python3 -m openshelf search "distributed systems"
 | Offline search, CLI | done |
 | Fetching datasets (OAI-PMH, Crossref API, OpenAlex snapshot, Gutenberg) | done; see [CATALOGS](CATALOGS.md) for what has been tried against real servers |
 | Document download manager | not yet |
-| REST API, web UI, Telegram | not yet |
+| REST API | done; see [API](API.md) |
+| Web UI, Telegram | not yet |
 | systemd units, scheduled backups | not yet |
 
 Fetch a source's catalog metadata and import it in one step:

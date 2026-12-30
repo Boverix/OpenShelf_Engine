@@ -4,7 +4,7 @@ import fcntl
 import time
 
 from .database import now, transaction
-from .errors import OpenShelfError
+from .errors import NotFoundError, OpenShelfError
 
 PENDING, QUEUED, RUNNING, PAUSED = "PENDING", "QUEUED", "RUNNING", "PAUSED"
 COMPLETED, FAILED, CANCELLED = "COMPLETED", "FAILED", "CANCELLED"
@@ -28,7 +28,7 @@ def create(conn, job_type, source_id=None, dataset_id=None, stage=None):
 def get(conn, job_id):
     row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
     if row is None:
-        raise OpenShelfError(f"no such job: {job_id}")
+        raise NotFoundError(f"no such job: {job_id}")
     return dict(row)
 
 
@@ -45,6 +45,15 @@ def update(conn, job_id, **fields):
         fields["finished_at"] = now()
     columns = ", ".join(f"{name} = ?" for name in fields)
     conn.execute(f"UPDATE jobs SET {columns} WHERE id = ?", (*fields.values(), job_id))
+
+
+def claim(conn, job_id):
+    """Atomically move a resumable job to QUEUED, so only one process runs it."""
+    with transaction(conn):
+        job = get(conn, job_id)
+        if job["status"] not in RESUMABLE:
+            raise OpenShelfError(f"job {job_id} is {job['status']} and cannot be started")
+        update(conn, job_id, status=QUEUED, requested_action=None, message=None, eta_seconds=None)
 
 
 def request(conn, job_id, action):

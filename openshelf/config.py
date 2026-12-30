@@ -40,6 +40,7 @@ DEFAULTS = {
         "request_delay_seconds": 3,
         "contact": "",
     },
+    "api": {"host": "127.0.0.1", "port": 8750, "token_file": "data/api.token"},
     "downloads": {"max_file_size_mb": 100, "verify_hashes": True, "validate_pdf": True},
     "progress": {"update_interval_seconds": 3, "detailed_logging": True},
     "logging": {"level": "INFO", "directory": "logs"},
@@ -103,7 +104,8 @@ def parse_simple_yaml(text):
 
 
 class Config:
-    def __init__(self, data, base_dir):
+    def __init__(self, data, base_dir, file=None):
+        self.file = file
         self.data = data
         self.base_dir = Path(base_dir).resolve()
 
@@ -141,6 +143,8 @@ def _validate(data):
     for key in ("batch_size", "max_batch_size", "checkpoint_interval", "max_record_mb"):
         if not isinstance(imports[key], int) or imports[key] < 1:
             raise OpenShelfError(f"config imports.{key}: must be a positive integer")
+    if not isinstance(data["api"]["port"], int) or data["api"]["port"] > 65535:
+        raise OpenShelfError("config api.port: must be a port number")
     if not isinstance(data["fetch"]["retries"], int):
         raise OpenShelfError("config fetch.retries: must be an integer")
     if imports["batch_size"] > imports["max_batch_size"]:
@@ -160,7 +164,9 @@ def load_config(path=None):
     candidate = Path(explicit or "config.yaml")
     user = {}
     base = Path.cwd()
+    used = None
     if candidate.is_file():
+        used = candidate.resolve()
         user = parse_simple_yaml(candidate.read_text(encoding="utf-8"))
         base = candidate.resolve().parent
     elif explicit:
@@ -174,4 +180,4 @@ def load_config(path=None):
                 raise OpenShelfError(f"config: unknown setting {section}.{key}")
             data[section][key] = value
     _validate(data)
-    return Config(data, base)
+    return Config(data, base, used)

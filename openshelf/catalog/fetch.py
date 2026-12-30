@@ -47,7 +47,7 @@ def _last_watermark(conn, source_id):
     raise OpenShelfError(f"no completed fetch of {source_id} to continue from; give a date")
 
 
-def create_fetch(conn, source_id, **options):
+def create_fetch(conn, source_id, then_import=False, **options):
     """Validate the request and create a fetch job, or return the unfinished identical one."""
     adapter = get_adapter(source_id)
     kind = adapter.fetch_kind
@@ -78,10 +78,14 @@ def create_fetch(conn, source_id, **options):
                             "AND status NOT IN (?,?)", (source_id, jobs.COMPLETED, jobs.CANCELLED)).fetchall():
         saved = json.loads(row["params"])
         if saved["options"] == params:
+            if then_import and not saved.get("then_import"):
+                with transaction(conn):
+                    jobs.update(conn, row["id"], params=json.dumps({**saved, "then_import": True}))
             return row["id"]
     job_id = jobs.create(conn, "fetch", source_id, stage="queued")
     with transaction(conn):
-        jobs.update(conn, job_id, params=json.dumps({"options": params, "started": today()}))
+        jobs.update(conn, job_id, params=json.dumps(
+            {"options": params, "started": today(), "then_import": then_import}))
     return job_id
 
 
@@ -129,8 +133,8 @@ class FetchRun:
 
     def run(self):
         job = jobs.get(self.conn, self.job_id)
-        if job["type"] != "fetch" or job["status"] not in jobs.RESUMABLE:
-            raise OpenShelfError(f"job {self.job_id} is {job['status']} and cannot be started")
+        if job["type"] != "fetch":
+            raise OpenShelfError(f"job {self.job_id} is not a fetch")
         self.source_id = job["source_id"]
         self.adapter = get_adapter(self.source_id)
         self.params = json.loads(job["params"])
@@ -139,7 +143,7 @@ class FetchRun:
         self.client = Client(self.config, self._hosts(), self.wait)
         self.base_elapsed, self.began = job["elapsed_seconds"], time.monotonic()
         lock = jobs.ImportLock(self.config, "fetch.lock")
-        self._write(status=jobs.QUEUED, requested_action=None, message=None, eta_seconds=None)
+        jobs.claim(self.conn, self.job_id)
         try:
             while not lock.acquire():
                 self.wait(1)

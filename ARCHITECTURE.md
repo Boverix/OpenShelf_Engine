@@ -1,7 +1,7 @@
 # Architecture
 
 ```
-cli.py  ->  engine.py (imports)   search/        catalog/
+cli.py, api/  ->  service.py, engine.py (imports)   search/   catalog/
                |                    |               |
           adapters/  importers/  metadata/ (normalize, store, deduplicate)
                \________________ database.py (SQLite, WAL, FTS5) ________/

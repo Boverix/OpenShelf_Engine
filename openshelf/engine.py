@@ -44,10 +44,9 @@ class ImportRun:
     def run(self):
         """Run or resume the job and return its final state."""
         job = jobs.get(self.conn, self.job_id)
-        if job["type"] != "import" or job["status"] not in jobs.RESUMABLE:
-            raise OpenShelfError(f"job {self.job_id} is {job['status']} and cannot be started")
-        with transaction(self.conn):
-            jobs.update(self.conn, self.job_id, status=jobs.QUEUED, requested_action=None, message=None)
+        if job["type"] != "import":
+            raise OpenShelfError(f"job {self.job_id} is not an import")
+        jobs.claim(self.conn, self.job_id)
         lock = jobs.ImportLock(self.config)
         try:
             while not lock.acquire():

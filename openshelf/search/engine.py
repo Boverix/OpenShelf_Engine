@@ -3,7 +3,7 @@
 import json
 import zlib
 
-from ..errors import OpenShelfError
+from ..errors import NotFoundError
 from .filters import compile_query
 
 
@@ -34,7 +34,7 @@ def document(conn, document_id):
     """Full details: unified fields, identifiers, source records, files, related editions."""
     row = conn.execute("SELECT * FROM documents WHERE id = ?", (document_id,)).fetchone()
     if row is None:
-        raise OpenShelfError(f"no such document: {document_id}")
+        raise NotFoundError(f"no such document: {document_id}")
     result = dict(row)
     result["identifiers"] = [f"{r[0]}:{r[1]}" for r in conn.execute(
         "SELECT DISTINCT scheme, value FROM identifiers WHERE document_id = ? ORDER BY 1, 2", (document_id,))]

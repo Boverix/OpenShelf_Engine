@@ -22,7 +22,7 @@ Disk planning: archives 250 GB, database 130 GB, documents 70 GB, temporary
 | 4 | Authors, identifiers, editions, files, merge history | done |
 | 5 | Search | done |
 | 6 | Download manager: resolver, queue, verification, quarantine, quotas | pending |
-| 7 | REST API (stdlib server, polling, authentication) | pending |
+| 7 | REST API (stdlib server, polling, authentication) | done, except `/downloads` (needs phase 6) |
 | 8 | Web UI and Telegram bot | pending |
 | 9 | systemd, automated backups, security review | pending |
 

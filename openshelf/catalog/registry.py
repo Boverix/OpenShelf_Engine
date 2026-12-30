@@ -2,7 +2,7 @@
 
 from ..adapters import REGISTRY, get_adapter
 from ..database import now, transaction
-from ..errors import OpenShelfError
+from ..errors import NotFoundError
 
 # Dataset life cycle. "Catalog available" and "imported" are deliberately distinct.
 DISCOVERED, AVAILABLE, INSPECTED = "discovered", "available", "inspected"
@@ -45,7 +45,7 @@ def datasets(conn, source_id=None):
 def get_dataset(conn, dataset_id):
     row = conn.execute("SELECT * FROM datasets WHERE id = ?", (dataset_id,)).fetchone()
     if row is None:
-        raise OpenShelfError(f"no such dataset: {dataset_id}")
+        raise NotFoundError(f"no such dataset: {dataset_id}")
     return dict(row)
 
 

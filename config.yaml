@@ -33,6 +33,11 @@ fetch:
   request_delay_seconds: 3      # between API pages
   contact: ""                   # optional address sent to catalog APIs
 
+api:
+  host: 127.0.0.1
+  port: 8750
+  token_file: data/api.token    # created on first start; or set OPENSHELF_API_TOKEN
+
 downloads:
   max_file_size_mb: 100
   verify_hashes: true

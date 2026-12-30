@@ -9,7 +9,8 @@ import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from . import __version__, database, engine, jobs, progress, resources
+from . import __version__, database, engine, jobs, progress, resources, service
+from .api import server as api_server
 from .catalog import fetch, inspector, manifest, registry
 from .config import load_config
 from .errors import OpenShelfError
@@ -131,6 +132,13 @@ def build_parser():
     dup.add_parser("merge").add_argument("candidate_id", type=int)
     dup.add_parser("reject").add_argument("candidate_id", type=int)
 
+    api = commands.add_parser("api", help="REST API").add_subparsers(dest="action", required=True)
+    p = api.add_parser("serve", help="run the API server")
+    p.add_argument("--host")
+    p.add_argument("--port", type=int)
+    p.add_argument("--allow-remote", action="store_true", help="permit a non-loopback address")
+    api.add_parser("token", help="print the access token")
+
     db = commands.add_parser("database", help="maintenance").add_subparsers(dest="action", required=True)
     db.add_parser("check")
     p = db.add_parser("backup")
@@ -147,7 +155,7 @@ def setup_logging(config):
     logger.setLevel(config.get("logging", "level").upper())
 
 
-def run_jobs(conn, config, job_ids, then_import=False):
+def run_jobs(conn, config, job_ids):
     """Run jobs in the foreground. Ctrl-C or SIGTERM pauses cleanly."""
     stop = []
 
@@ -168,8 +176,10 @@ def run_jobs(conn, config, job_ids, then_import=False):
             say(f"job {job_id}: {job['status']}" + (f" - {safe(job['message'])}" if job["message"] else ""))
             if job["status"] != jobs.COMPLETED:
                 code = 1
-            elif fetching and then_import:
-                queue += [engine.create_import(conn, d) for d in json.loads(job["params"])["datasets"]]
+            elif fetching:
+                params = json.loads(job["params"])
+                if params.get("then_import"):
+                    queue += [engine.create_import(conn, d) for d in params["datasets"]]
             if stop:
                 break
     finally:
@@ -179,25 +189,17 @@ def run_jobs(conn, config, job_ids, then_import=False):
 
 
 def cmd_status(conn, config, args):
-    gb = resources.GB
-    counts = {t: conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
-              for t in ("documents", "source_records", "files")}
-    pending = conn.execute("SELECT COUNT(*) FROM duplicate_candidates WHERE status = 'pending'").fetchone()[0]
-    free = resources.free_bytes(config.db_path.parent)
-    reserve = config.get("storage", "reserve_gb")
-    print(f"Documents:          {counts['documents']:,}")
-    print(f"Source records:     {counts['source_records']:,}")
-    print(f"File records:       {counts['files']:,}")
-    print(f"Pending duplicates: {pending:,}")
-    print(f"Database size:      {resources.database_bytes(config) / gb:.3f} of "
-          f"{config.get('storage', 'max_database_gb')} GB")
-    for label, key, limit in (("Archives", "archive_dir", "max_archives_gb"), ("Documents dir", "document_dir", None)):
-        used = resources.directory_bytes(config.path("storage", key)) / gb
-        print(f"{label + ':':<20}{used:.3f} GB" + (f" of {config.get('storage', limit)} GB" if limit else ""))
-    print(f"Free disk:          {free / gb:.1f} GB (reserve {reserve} GB)"
-          + ("  WARNING: below reserve" if free < reserve * gb else ""))
-    active = [j for j in jobs.list_jobs(conn, 100) if j["status"] not in jobs.FINISHED]
-    for job in active:
+    s = service.status(conn, config)
+    print(f"Documents:          {s['documents']:,}")
+    print(f"Source records:     {s['source_records']:,}")
+    print(f"File records:       {s['files']:,}")
+    print(f"Pending duplicates: {s['pending_duplicates']:,}")
+    print(f"Database size:      {s['database_gb']:.3f} of {s['max_database_gb']} GB")
+    print(f"Archives:           {s['archives_gb']:.3f} of {s['max_archives_gb']} GB")
+    print(f"Documents dir:      {s['documents_dir_gb']:.3f} GB")
+    print(f"Free disk:          {s['free_disk_gb']:.1f} GB (reserve {s['reserve_gb']} GB)"
+          + ("  WARNING: below reserve" if s["below_reserve"] else ""))
+    for job in s["active_jobs"]:
         print(progress.line(job))
 
 
@@ -234,23 +236,13 @@ def cmd_catalog(conn, config, args):
             byte_progress("checksum", config.get("progress", "update_interval_seconds")))
         print(f"dataset {dataset_id} registered; import with: openshelf catalog import {args.source}")
     elif args.action == "import":
-        if args.dataset:
-            chosen = [registry.get_dataset(conn, args.dataset)]
-            if chosen[0]["source_id"] != args.source:
-                raise OpenShelfError(f"dataset {args.dataset} does not belong to {args.source}")
-        else:
-            chosen = [d for d in registry.datasets(conn, args.source) if d["path"] and d["status"] in
-                      (registry.DOWNLOADED, registry.VERIFIED, registry.PARTIAL)]
-        if not chosen:
-            raise OpenShelfError(f"nothing to import for {args.source!r}; register a file first, "
-                                 "or name one with --dataset to import it again")
-        return run_jobs(conn, config, [engine.create_import(conn, d["id"]) for d in chosen])
+        return run_jobs(conn, config, service.prepare_import(conn, args.source, args.dataset))
     elif args.action == "fetch":
         job_id = fetch.create_fetch(
             conn, args.source, since=args.since, until=args.until, set=args.set, filter=args.filter,
-            max_files=args.max_files, url=args.url)
+            max_files=args.max_files, url=args.url, then_import=args.then_import)
         say(f"fetch job {job_id}")
-        return run_jobs(conn, config, [job_id], args.then_import)
+        return run_jobs(conn, config, [job_id])
     elif args.action in ("pause", "cancel"):
         print(jobs.request(conn, args.job_id, args.action))
     elif args.action == "resume":
@@ -327,6 +319,13 @@ def cmd_duplicates(conn, config, args):
         print("rejected")
 
 
+def cmd_api(conn, config, args):
+    if args.action == "token":
+        print(api_server.load_token(config))
+    else:
+        api_server.serve(config, args.host, args.port, args.allow_remote)
+
+
 def cmd_database(conn, config, args):
     if args.action == "check":
         say("checking database integrity (this can take several minutes)...")
@@ -361,7 +360,7 @@ def main(argv=None):
             print(json.dumps(document(conn, args.document_id), indent=2, ensure_ascii=False))
             return 0
         handler = {"status": cmd_status, "catalog": cmd_catalog, "search": cmd_search, "jobs": cmd_jobs,
-                   "duplicates": cmd_duplicates, "database": cmd_database}[args.command]
+                   "duplicates": cmd_duplicates, "database": cmd_database, "api": cmd_api}[args.command]
         return handler(conn, config, args) or 0
     except (OpenShelfError, OSError, sqlite3.Error) as exc:
         say(f"error: {exc}")
