@@ -1,14 +1,14 @@
+import contextlib
 import hashlib
-import json
-import tempfile
+import io
 import unittest
 import zlib
-from pathlib import Path
 
 from openshelf.catalog.torrent_manifests import BencodeError, import_manifest
 from openshelf.catalog.torrents import upsert_many
 from openshelf.database import transaction
 from openshelf.errors import OpenShelfError
+from openshelf.cli import main
 
 from .support import EngineCase
 
@@ -90,6 +90,19 @@ class TorrentManifestTests(EngineCase):
         malformed.write_bytes(b"d4:info")
         with self.assertRaises(BencodeError):
             import_manifest(self.conn, malformed)
+
+    def test_cli_import_and_search(self):
+        config = str(self.dir / "config.yaml")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(["--config", config, "catalog", "torrent-manifest", "import", str(self.path)])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue())["btih"], self.btih)
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            code = main(["--config", config, "catalog", "torrent", "search", "--btih", self.btih])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue())[0]["btih"], self.btih)
 
     def test_manifest_size_limit_is_enforced(self):
         huge = self.dir / "huge.torrent"
