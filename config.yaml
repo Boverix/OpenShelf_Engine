@@ -1,0 +1,40 @@
+system:
+  name: OpenShelf
+  mode: production
+  timezone: UTC
+
+database:
+  path: data/openshelf.db
+  journal_mode: WAL
+  cache_size_mb: 64
+
+imports:
+  batch_size: 500
+  max_batch_size: 5000
+  max_parallel_jobs: 1
+  checkpoint_interval: 500
+  resume_enabled: true
+  max_error_ratio: 0.5          # pause when more than this share of records fail
+  error_check_min_records: 200
+
+storage:
+  archive_dir: archives
+  document_dir: storage/documents
+  temporary_dir: storage/temporary
+  backup_dir: data/backups
+  reserve_gb: 20
+  max_archives_gb: 250
+  max_database_gb: 130
+
+downloads:
+  max_file_size_mb: 100
+  verify_hashes: true
+  validate_pdf: true
+
+progress:
+  update_interval_seconds: 3
+  detailed_logging: true
+
+logging:
+  level: INFO
+  directory: logs

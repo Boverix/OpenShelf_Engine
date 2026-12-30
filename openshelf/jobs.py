@@ -1,0 +1,117 @@
+"""Persistent jobs: states, progress, pause/cancel requests, single-importer lock."""
+
+import fcntl
+import time
+
+from .database import now, transaction
+from .errors import OpenShelfError
+
+PENDING, QUEUED, RUNNING, PAUSED = "PENDING", "QUEUED", "RUNNING", "PAUSED"
+COMPLETED, FAILED, CANCELLED = "COMPLETED", "FAILED", "CANCELLED"
+WAITING, VERIFYING = "WAITING_FOR_RESOURCE", "VERIFYING"
+
+ACTIVE = (QUEUED, RUNNING, VERIFYING)
+RESUMABLE = (PENDING, PAUSED, FAILED, WAITING)
+FINISHED = (COMPLETED, FAILED, CANCELLED)
+
+
+def create(conn, job_type, source_id=None, dataset_id=None, stage=None):
+    stamp = now()
+    with transaction(conn):
+        return conn.execute(
+            "INSERT INTO jobs (type, source_id, dataset_id, status, stage, created_at, updated_at) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (job_type, source_id, dataset_id, PENDING, stage, stamp, stamp),
+        ).lastrowid
+
+
+def get(conn, job_id):
+    row = conn.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    if row is None:
+        raise OpenShelfError(f"no such job: {job_id}")
+    return dict(row)
+
+
+def list_jobs(conn, limit=20):
+    return [dict(r) for r in conn.execute("SELECT * FROM jobs ORDER BY id DESC LIMIT ?", (limit,))]
+
+
+def update(conn, job_id, **fields):
+    """Write job fields. The caller owns the transaction, if one is open."""
+    fields["updated_at"] = now()
+    if fields.get("status") == RUNNING:
+        conn.execute("UPDATE jobs SET started_at = COALESCE(started_at, ?) WHERE id = ?", (now(), job_id))
+    if fields.get("status") in FINISHED:
+        fields["finished_at"] = now()
+    columns = ", ".join(f"{name} = ?" for name in fields)
+    conn.execute(f"UPDATE jobs SET {columns} WHERE id = ?", (*fields.values(), job_id))
+
+
+def request(conn, job_id, action):
+    """Ask a job to 'pause' or 'cancel'. Idle jobs change state immediately."""
+    with transaction(conn):
+        job = get(conn, job_id)
+        if job["status"] in (COMPLETED, CANCELLED):
+            raise OpenShelfError(f"job {job_id} is already {job['status']}")
+        if job["status"] in ACTIVE:
+            update(conn, job_id, requested_action=action)
+            return f"{action} requested; job {job_id} stops after its current batch"
+        state = PAUSED if action == "pause" else CANCELLED
+        update(conn, job_id, status=state, requested_action=None)
+        return f"job {job_id} is {state}"
+
+
+class ImportLock:
+    """Exclusive lock so only one heavy import runs at a time.
+
+    The kernel releases it when the process dies, which is how jobs left RUNNING
+    by a crash or reboot are detected.
+    """
+
+    def __init__(self, config):
+        self.path = config.db_path.with_name("import.lock")
+        self.handle = None
+
+    def acquire(self):
+        handle = open(self.path, "a")
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            handle.close()
+            return False
+        self.handle = handle
+        return True
+
+    def release(self):
+        if self.handle:
+            self.handle.close()
+            self.handle = None
+
+
+def recover_interrupted(conn, config):
+    """Mark import jobs orphaned by a dead process as PAUSED."""
+    lock = ImportLock(config)
+    if not lock.acquire():
+        return 0
+    try:
+        with transaction(conn):
+            return conn.execute(
+                "UPDATE jobs SET status = ?, requested_action = NULL, "
+                "message = 'interrupted; resume to continue', updated_at = ? "
+                "WHERE type = 'import' AND status IN (?,?,?)",
+                (PAUSED, now(), *ACTIVE),
+            ).rowcount
+    finally:
+        lock.release()
+
+
+class Throttle:
+    def __init__(self, seconds):
+        self.seconds = seconds
+        self.last = 0.0
+
+    def ready(self):
+        if time.monotonic() - self.last < self.seconds:
+            return False
+        self.last = time.monotonic()
+        return True

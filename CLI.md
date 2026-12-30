@@ -1,0 +1,21 @@
+# Command line
+
+Global option: `--config FILE` (before the command).
+
+```
+init                                   status
+catalog list | manifest | inspect SOURCE [FILE]
+catalog discover SOURCE NAME [--version V --url U --estimated-bytes N --status S]
+catalog register SOURCE FILE [--name N --version V --format F --sha256 H]
+catalog import SOURCE [--dataset ID]
+catalog pause|resume|cancel JOB_ID     catalog verify SOURCE
+search [TEXT] [--title --author --publisher --doi --isbn --arxiv --language
+               --type --source --year --year-from --year-to --limit --offset --json]
+show DOCUMENT_ID
+jobs list | status JOB_ID | errors JOB_ID
+duplicates list | merge ID | reject ID
+database check | backup [DESTINATION]
+```
+
+Text search matches word prefixes and requires every word. Exit codes: 0
+success, 1 job or check did not succeed, 2 usage or operational error.

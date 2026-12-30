@@ -1,0 +1,37 @@
+# Architecture
+
+```
+cli.py  ->  engine.py (imports)   search/        catalog/
+               |                    |               |
+          adapters/  importers/  metadata/ (normalize, store, deduplicate)
+               \________________ database.py (SQLite, WAL, FTS5) ________/
+```
+
+Interfaces call the engine and never the reverse.
+
+## Data model
+
+* `sources`, `datasets` - the inventory.
+* `source_records` - one per (source, external id), with the original record
+  (zlib-compressed JSON) and the adapter's normalized form.
+* `documents` - derived from its source records: per field, the first non-empty
+  value in import order. Rebuilt whenever a record changes or documents merge.
+* `identifiers`, `files` - owned by source records, pointing at documents.
+* `authors`, `document_authors`, `duplicate_candidates`, `merge_history`.
+* `jobs`, `checkpoints`, `import_errors`.
+
+Each edition or translation is its own document. Documents sharing a title and
+first author are listed as related editions.
+
+## Duplicate rules
+
+Attached automatically: same DOI; same ISBN when title, language, edition, type
+and DOI do not conflict; same arXiv, IACR, OpenAlex, PMID, Gutenberg id or file
+hash when DOIs do not conflict. Recorded for review only: conflicting identifier
+matches, and same title + first author surname + year.
+
+## Guarantees
+
+A batch commits records, errors, counters and checkpoint in one transaction.
+One import runs at a time (a file lock the kernel releases if the process dies).
+A dataset is marked `imported` only after the whole stream was read.
