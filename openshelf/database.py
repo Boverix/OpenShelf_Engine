@@ -29,7 +29,35 @@ MIGRATIONS = {
           UPDATE datasets SET fetched = 1 WHERE id IN (
               SELECT json_array_elements_text(params::json -> 'datasets')::bigint FROM jobs
               WHERE type = 'fetch' AND params::json -> 'datasets' IS NOT NULL)""",
-    4: TORRENT_SCHEMA + "\nINSERT INTO torrent_releases (\n    source_id, dataset_id, external_id, btih, display_name, magnet_link, source_url,\n    record_hash, original, normalized, imported_at\n)\nSELECT r.source_id, r.dataset_id, r.external_id, ident.btih,\n       COALESCE(r.normalized::jsonb ->> 'title', r.external_id),\n       r.normalized::jsonb ->> 'magnet_link', r.location,\n       r.record_hash, r.original, r.normalized, r.imported_at\nFROM source_records r\nLEFT JOIN LATERAL (\n    SELECT item ->> 1 AS btih\n    FROM jsonb_array_elements(COALESCE(r.normalized::jsonb -> 'identifiers', '[]'::jsonb)) AS item\n    WHERE item ->> 0 = 'btih' LIMIT 1\n) ident ON TRUE\nWHERE r.source_id = 'annas-archive'\nON CONFLICT (source_id, external_id) DO NOTHING;\nWITH removed AS (\n    DELETE FROM source_records WHERE source_id = 'annas-archive' RETURNING document_id\n)\nDELETE FROM documents d\nWHERE d.id IN (SELECT document_id FROM removed)\n  AND NOT EXISTS (SELECT 1 FROM source_records r WHERE r.document_id = d.id);\n",\n    5: "CREATE TABLE IF NOT EXISTS torrent_manifests (torrent_release_id BIGINT PRIMARY KEY REFERENCES torrent_releases(id) ON DELETE CASCADE, sha256 TEXT NOT NULL, original BYTEA NOT NULL, file_count INTEGER NOT NULL, infohash_verified BOOLEAN NOT NULL, source_name TEXT, imported_at TEXT NOT NULL);",
+    4: TORRENT_SCHEMA + """
+INSERT INTO torrent_releases (
+    source_id, dataset_id, external_id, btih, display_name, magnet_link, source_url,
+    record_hash, original, normalized, imported_at
+)
+SELECT r.source_id, r.dataset_id, r.external_id, ident.btih,
+       COALESCE(r.normalized::jsonb ->> 'title', r.external_id),
+       r.normalized::jsonb ->> 'magnet_link', r.location,
+       r.record_hash, r.original, r.normalized, r.imported_at
+FROM source_records r
+LEFT JOIN LATERAL (
+    SELECT item ->> 1 AS btih
+    FROM jsonb_array_elements(COALESCE(r.normalized::jsonb -> 'identifiers', '[]'::jsonb)) AS item
+    WHERE item ->> 0 = 'btih' LIMIT 1
+) ident ON TRUE
+WHERE r.source_id = 'annas-archive'
+ON CONFLICT (source_id, external_id) DO NOTHING;
+WITH removed AS (
+    DELETE FROM source_records WHERE source_id = 'annas-archive' RETURNING document_id
+)
+DELETE FROM documents d
+WHERE d.id IN (SELECT document_id FROM removed)
+  AND NOT EXISTS (SELECT 1 FROM source_records r WHERE r.document_id = d.id);
+""",
+    5: """CREATE TABLE IF NOT EXISTS torrent_manifests (
+        torrent_release_id BIGINT PRIMARY KEY REFERENCES torrent_releases(id) ON DELETE CASCADE,
+        sha256 TEXT NOT NULL, original BYTEA NOT NULL, file_count INTEGER NOT NULL,
+        infohash_verified BOOLEAN NOT NULL, source_name TEXT, imported_at TEXT NOT NULL
+    );",
 }
 
 SCHEMA = """
