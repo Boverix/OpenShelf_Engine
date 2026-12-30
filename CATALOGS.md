@@ -17,7 +17,17 @@ register exports you are authorized to use. Anna's Archive accepts a user-suppli
 HTTPS URL to its torrent metadata JSON feed (including a Wayback snapshot). The feed
 is parsed incrementally and written to PostgreSQL in batches; the complete JSON is
 not downloaded to the local archive directory. Resume requires a stable ETag or
-Last-Modified response header.
+Last-Modified response header. A resumed run re-reads the feed from the beginning
+and skips records already committed; it does not keep a local copy.
+
+Fetch and import in one operation (the feed is imported as it arrives):
+
+```bash
+python3 -m openshelf catalog fetch annas-archive --url 'https://web.archive.org/web/<snapshot>/https://annas-archive.gl/dyn/torrents.json'
+```
+
+Do not run `catalog import annas-archive` afterwards: this source has no local
+JSON dataset file. The fetch command performs the import itself.
 
 All five fetchers were run against the real servers with narrow requests, and
 the results imported. Gutenberg returned its whole catalog; the others a small
