@@ -99,9 +99,9 @@ class AnnasArchiveAdapterTests(EngineCase):
         body = json.dumps([raw]).encode()
 
         class Response(io.BytesIO):
-            def __init__(self, data):
+            def __init__(self, data, etag='"feed-version-1"'):
                 super().__init__(data)
-                self.headers = {"ETag": '"feed-version-1"', "Content-Length": str(len(data))}
+                self.headers = {"ETag": etag, "Content-Length": str(len(data))}
 
             def __enter__(self):
                 return self
@@ -136,7 +136,7 @@ class AnnasArchiveAdapterTests(EngineCase):
         revised = {**raw, "display_name": "Updated streamed title"}
         second_job = create_fetch(
             self.conn, "annas-archive", url="https://annas-archive.gl/dyn/torrents.json")
-        with patch("openshelf.catalog.fetch.Client.open", return_value=Response(json.dumps([revised]).encode())):
+        with patch("openshelf.catalog.fetch.Client.open", return_value=Response(json.dumps([revised]).encode(), '"feed-version-2"')):
             second = FetchRun(self.conn, self.config, second_job).run()
         self.assertEqual(second["status"], jobs.COMPLETED)
         self.assertEqual(self.count("torrent_releases"), 1)
