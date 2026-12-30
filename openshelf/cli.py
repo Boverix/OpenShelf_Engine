@@ -10,7 +10,7 @@ from logging.handlers import RotatingFileHandler
 
 from . import __version__, database, engine, jobs, maintenance, migrate, progress, resources, service, telegram
 from .api import server as api_server
-from .catalog import fetch, inspector, manifest, registry
+from .catalog import fetch, inspector, manifest, registry, torrent_manifests
 from .config import load_config
 from .errors import OpenShelfError
 from .metadata import deduplicate
@@ -109,6 +109,11 @@ def build_parser():
     for name, text in (("pause", "pause a job"), ("resume", "resume a job"), ("cancel", "cancel a job")):
         catalog.add_parser(name, help=text).add_argument("job_id", type=int)
     catalog.add_parser("verify", help="re-check dataset checksums").add_argument("source")
+    tm = catalog.add_parser("torrent-manifest", help="import and index a .torrent metadata manifest")
+    tm_actions = tm.add_subparsers(dest="manifest_action", required=True)
+    p = tm_actions.add_parser("import", help="verify and cache a .torrent manifest; never fetch payload files")
+    p.add_argument("file")
+    p.add_argument("--btih", help="expected BTIH, checked against the manifest info dictionary")
 
     p = commands.add_parser("search", help="search the local catalog")
     p.add_argument("text", nargs="?")
@@ -294,6 +299,9 @@ def cmd_catalog(conn, config, args):
         print(jobs.request(conn, args.job_id, args.action))
     elif args.action == "resume":
         return run_jobs(conn, config, [args.job_id])
+    elif args.action == "torrent-manifest":
+        result = torrent_manifests.import_manifest(conn, args.file, args.btih)
+        print(json.dumps(result, indent=2))
     elif args.action == "verify":
         chosen = [d for d in registry.datasets(conn, args.source) if d["path"]]
         if not chosen:
