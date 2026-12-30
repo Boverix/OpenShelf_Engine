@@ -83,7 +83,7 @@ python3 -m openshelf catalog torrent search --md5 <32-character-md5>
 python3 -m openshelf catalog torrent search --document-id <document-id>
 ```
 
-The importer parses bencode with size/depth limits, calculates the v1 infohash from the exact raw `info` dictionary, and accepts only a manifest whose BTIH already exists in `torrent_releases`. The compressed manifest is cached in `torrent_manifests`; its file listing is indexed in `torrent_files`. MD5 strings found in filenames are only candidates. Exact matches against MD5 values in bibliographic `files` create `document_torrent_links` with method `md5_filename_candidate` and verification `unverified`; OpenShelf does not claim that the actual payload has been hash-verified. No payload is downloaded or extracted.
+The importer parses bencode with size/depth limits, calculates the v1 infohash from the exact raw `info` dictionary, and accepts only a manifest whose BTIH already exists in `torrent_releases`. The compressed manifest is cached in `torrent_manifests`; its file listing is indexed in `torrent_files`. MD5 strings found in filenames are only candidates. Exact matches against MD5 values in bibliographic `files` create `document_torrent_links` with method `md5_filename_candidate` and verification `unverified`; OpenShelf does not claim that the actual payload has been hash-verified. If a LibGen, Z-Library or custom metadata export is imported after the manifest, OpenShelf refreshes candidate links automatically. Stale unverified candidates are reconciled; verified links are retained. No payload is downloaded or extracted.
 
 ## Torrent metadata and cross-source matching
 
