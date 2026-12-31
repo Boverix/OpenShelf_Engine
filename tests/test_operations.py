@@ -1,10 +1,9 @@
 import contextlib
 import io
-import json
 import subprocess
 import unittest
 
-from openshelf import engine, jobs, maintenance
+from openshelf import engine, jobs
 from openshelf.catalog import inspector
 from openshelf.cli import main
 

@@ -3,12 +3,13 @@
 import argparse
 import json
 import logging
+import re
 import signal
 import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 
-from . import __version__, database, engine, jobs, maintenance, migrate, progress, resources, service, telegram
+from . import __version__, database, engine, jobs, maintenance, migrate, progress, service, telegram
 from .api import server as api_server
 from .catalog import fetch, inspector, manifest, registry, torrent_manifests
 from .config import load_config
@@ -27,6 +28,16 @@ def say(text):
 def safe(value):
     """Catalog text is untrusted: keep control sequences off the terminal."""
     return "".join(c if c.isprintable() else " " for c in str(value))
+
+
+# JSON escapes C0 controls itself; these would still act on a terminal.
+TERMINAL_CONTROLS = re.compile("[\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
+
+
+def json_text(value):
+    """Indented JSON that is safe to print: the same data, with controls escaped."""
+    text = json.dumps(value, indent=2, ensure_ascii=False)
+    return TERMINAL_CONTROLS.sub(lambda m: f"\\u{ord(m[0]):04x}", text)
 
 
 class Live:
@@ -196,6 +207,8 @@ def setup_logging(config):
                                   maxBytes=10 * 1024 * 1024, backupCount=5)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
     logger = logging.getLogger("openshelf")
+    for old in logger.handlers:
+        old.close()
     logger.handlers[:] = [handler]
     logger.setLevel(config.get("logging", "level").upper())
 
@@ -272,7 +285,7 @@ def cmd_catalog(conn, config, args):
                 size = f"{d['size_bytes']:,} bytes" if d["size_bytes"] is not None else "not downloaded"
                 print(f"    dataset {d['id']}: {safe(d['name'])} {safe(d['version'])} [{d['status']}] {size}")
     elif args.action == "manifest":
-        print(json.dumps(manifest.build(conn), indent=2))
+        print(json_text(manifest.build(conn)))
     elif args.action == "discover":
         dataset_id = registry.save_dataset(
             conn, args.source, args.name, args.version, url=args.url,
@@ -282,7 +295,7 @@ def cmd_catalog(conn, config, args):
         if args.file:
             result = inspector.inspect_file(config, args.source, args.file, args.format)
             result["titles"] = [safe(t) for t in result["titles"][:5]]
-            print(json.dumps(result, indent=2, ensure_ascii=False))
+            print(json_text(result))
             return 0 if result["usable"] else 1
         source = next((s for s in registry.list_sources(conn) if s["id"] == args.source), None)
         if not source:
@@ -375,7 +388,7 @@ def cmd_search(conn, config, args):
     live.end()
     say(f"search complete: {found['total']:,} results, showing {len(found['results'])}")
     if args.json:
-        print(json.dumps(found, indent=2, ensure_ascii=False))
+        print(json_text(found))
         return
     for r in found["results"]:
         print(safe(f"[{r['id']}] {r['title']}"))
@@ -497,7 +510,8 @@ def main(argv=None):
         if args.command == "init":
             conn = database.initialize(config)
             registry.sync_sources(conn)
-            print("initialized database {}, schema {}".format(*database.settings(config)))
+            url, schema = database.settings(config)
+            print(f"initialized database {database.redacted(url)}, schema {schema}")
             return 0
         conn = database.connect(config)
         setup_logging(config)
@@ -508,7 +522,7 @@ def main(argv=None):
             telegram.run(config, say)
             return 0
         if args.command == "show":
-            print(json.dumps(document(conn, args.document_id), indent=2, ensure_ascii=False))
+            print(json_text(document(conn, args.document_id)))
             return 0
         handler = {"status": cmd_status, "catalog": cmd_catalog, "search": cmd_search, "jobs": cmd_jobs,
                    "duplicates": cmd_duplicates, "database": cmd_database, "api": cmd_api, "peer": cmd_peer}[args.command]

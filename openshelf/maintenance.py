@@ -4,7 +4,6 @@ import json
 import logging
 import time
 from datetime import datetime
-from pathlib import Path
 
 from . import database, jobs, resources
 from .database import transaction

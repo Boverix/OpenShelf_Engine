@@ -24,7 +24,7 @@ reserve 20 GB.
 | 6 | Download manager | dropped: OpenShelf must not download documents |
 | 7 | REST API (stdlib server, polling, authentication) | done; no `/downloads` |
 | 8 | Web UI and Telegram bot | done; Telegram untested against the real service |
-| 9 | systemd, automated backups, security review | services and backups done; review pending |
+| 9 | systemd, automated backups, security review | done; review checklists in [docs/reviews](docs/reviews/cross-check.md) |
 | 10 | PostgreSQL instead of SQLite | done |
 | 11 | Sharing with trusted friends: signed feeds, reputation, spam control | done; untested over a real network ([P2P](P2P.md)) |
 | 12 | Sharing duplicate-merge decisions | later |

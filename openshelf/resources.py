@@ -9,7 +9,14 @@ GB = 1024 ** 3
 
 
 def directory_bytes(path):
-    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file()) if path.exists() else 0
+    total = 0
+    for entry in path.rglob("*") if path.exists() else ():
+        try:
+            if entry.is_file():
+                total += entry.stat().st_size
+        except FileNotFoundError:
+            pass  # a running job renamed or removed it meanwhile
+    return total
 
 
 def free_bytes(path):

@@ -48,7 +48,6 @@ DEFAULTS = {
             "probation_records": 1000, "flag_quorum": 2, "mirror": True, "blocked_words": ""},
     "telegram": {"token_file": "data/telegram.token", "allowed_chats": "",
                  "api_url": "https://api.telegram.org"},
-    "downloads": {"max_file_size_mb": 100, "verify_hashes": True, "validate_pdf": True},
     "progress": {"update_interval_seconds": 3, "detailed_logging": True},
     "logging": {"level": "INFO", "directory": "logs"},
 }
@@ -166,6 +165,8 @@ def _validate(data):
         raise OpenShelfError("config imports.batch_size exceeds imports.max_batch_size")
     if imports["max_parallel_jobs"] != 1:
         raise OpenShelfError("config imports.max_parallel_jobs: only 1 is supported")
+    if data["logging"]["level"].upper() not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+        raise OpenShelfError("config logging.level: DEBUG, INFO, WARNING, ERROR or CRITICAL")
     p2p = data["p2p"]
     for key in ("port", "max_records_per_sync", "probation_records", "flag_quorum"):
         if not isinstance(p2p[key], int) or p2p[key] < 1:
@@ -189,6 +190,7 @@ def load_config(path=None):
     elif explicit:
         raise OpenShelfError(f"config file not found: {candidate}")
     data = {section: dict(values) for section, values in DEFAULTS.items()}
+    user.pop("downloads", None)  # older files have it; OpenShelf downloads no documents
     for section, values in user.items():
         if section not in data or not isinstance(values, dict):
             raise OpenShelfError(f"config: unknown section {section!r}")

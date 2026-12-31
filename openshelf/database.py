@@ -7,7 +7,6 @@ or position; the small wrappers here provide that on top of psycopg.
 import os
 import re
 import subprocess
-import time
 from datetime import datetime, timezone
 
 from .errors import OpenShelfError
@@ -263,6 +262,21 @@ def settings(config):
     return url, schema
 
 
+def _split_password(url):
+    """(connection string without its password, password or None)."""
+    try:
+        parts = psycopg.conninfo.conninfo_to_dict(url)
+    except psycopg.ProgrammingError:
+        return "(unreadable connection string)", None
+    password = parts.pop("password", None)
+    return (url, None) if password is None else (psycopg.conninfo.make_conninfo(**parts), password)
+
+
+def redacted(url):
+    """The connection string as it may be shown or logged."""
+    return _split_password(url)[0]
+
+
 def connect(config, create=False):
     if psycopg is None:
         raise OpenShelfError("PostgreSQL driver missing: install the python3-psycopg package")
@@ -270,7 +284,11 @@ def connect(config, create=False):
     try:
         raw = psycopg.connect(url, autocommit=True, row_factory=_row_factory, connect_timeout=10)
     except psycopg.Error as exc:
-        raise OpenShelfError(f"cannot connect to PostgreSQL ({url}): {str(exc).strip()}") from exc
+        _, password = _split_password(url)
+        reason = str(exc).strip()
+        if password:
+            reason = reason.replace(password, "***")
+        raise OpenShelfError(f"cannot connect to PostgreSQL ({redacted(url)}): {reason}") from None
     conn = Connection(raw, url, schema)
     conn.execute(f'SET search_path TO "{schema}"')
     conn.execute("SET client_min_messages TO warning")
@@ -369,9 +387,13 @@ def check(conn):
 def backup(conn, destination, tick=None):
     """pg_dump this schema. Restore with pg_restore; see OPERATIONS.md."""
     partial = destination.with_name(destination.name + ".partial")
-    command = ["pg_dump", "--format=custom", f"--schema={conn.schema}", f"--file={partial}", f"--dbname={conn.url}"]
+    command = ["pg_dump", "--format=custom", f"--schema={conn.schema}", f"--file={partial}"]
+    url, password = _split_password(conn.url)
+    command.append(f"--dbname={url}")
+    # Arguments are visible to every user in the process list; the environment is not.
+    environment = None if password is None else {**os.environ, "PGPASSWORD": password}
     try:
-        process = subprocess.Popen(command, stderr=subprocess.PIPE, text=True)
+        process = subprocess.Popen(command, stderr=subprocess.PIPE, text=True, env=environment)
         try:
             while True:
                 try:

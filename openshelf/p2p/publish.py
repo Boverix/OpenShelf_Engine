@@ -36,11 +36,13 @@ def read_feed(path, public=None):
     try:
         manifest = json.loads(text)
         segments = manifest["segments"]
-        assert manifest["version"] == 1 and isinstance(manifest["changes_until"], int)
-        for number, segment in enumerate(segments, 1):
-            assert segment["number"] == number and isinstance(segment["bytes"], int)
-            assert isinstance(segment["sha256"], str)
-    except (ValueError, KeyError, TypeError, AssertionError, RecursionError) as exc:
+        valid = manifest["version"] == 1 and isinstance(manifest["changes_until"], int) and all(
+            segment["number"] == number and isinstance(segment["bytes"], int)
+            and isinstance(segment["sha256"], str)
+            for number, segment in enumerate(segments, 1))
+        if not valid:
+            raise ValueError("unexpected manifest values")
+    except (ValueError, KeyError, TypeError, RecursionError) as exc:
         raise OpenShelfError("malformed feed manifest") from exc
     return manifest
 

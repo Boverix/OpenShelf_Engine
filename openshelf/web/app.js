@@ -275,7 +275,13 @@ async function render() {
     if (a.hash === "#" + name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
   // A slow reply must not overwrite a page the user has since left.
-  const draw = (...nodes) => { if (current === generation) view.replaceChildren(...nodes.flat().filter(Boolean)); };
+  // Polling redraws only on a change, so keyboard focus and selections stay put.
+  const draw = (...nodes) => {
+    if (current !== generation) return;
+    const next = nodes.flat().filter(Boolean);
+    const same = next.length === view.childNodes.length && next.every((n, i) => n.isEqualNode(view.childNodes[i]));
+    if (!same) view.replaceChildren(...next);
+  };
   const page = Object.hasOwn(pages, name) ? pages[name] : pages.dashboard;
   try {
     const poll = await page(draw, render, id, new URLSearchParams(query));

@@ -52,11 +52,6 @@ telegram:
   token_file: data/telegram.token   # or set OPENSHELF_TELEGRAM_TOKEN
   allowed_chats: ""                 # comma separated chat numbers; see TELEGRAM.md
 
-downloads:
-  max_file_size_mb: 100
-  verify_hashes: true
-  validate_pdf: true
-
 progress:
   update_interval_seconds: 3
   detailed_logging: true

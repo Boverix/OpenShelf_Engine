@@ -24,7 +24,7 @@ def status(conn, config):
         "free_disk_gb": round(free / gb, 1),
         "reserve_gb": config.get("storage", "reserve_gb"),
         "below_reserve": free < config.get("storage", "reserve_gb") * gb,
-        "active_jobs": [j for j in jobs.list_jobs(conn, 100) if j["status"] not in jobs.FINISHED],
+        "active_jobs": jobs.unfinished(conn),
     }
 
 

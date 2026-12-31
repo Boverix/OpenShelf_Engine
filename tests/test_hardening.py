@@ -1,12 +1,20 @@
+import contextlib
+import io
+import json
+import subprocess
 import unittest
+from pathlib import Path
+from unittest import mock
 
-from openshelf import database, telegram
+from openshelf import database, jobs, resources, service, telegram
+from openshelf.cli import main
+from openshelf.metadata import deduplicate
 from openshelf.adapters import get_adapter
 from openshelf.database import transaction
 from openshelf.metadata.store import upsert_many
 from openshelf.importers import FatalImportError, open_reader
 
-from .support import EngineCase
+from .support import EngineCase, works
 
 
 class XmlTests(EngineCase):
@@ -70,6 +78,61 @@ class MigrationTests(EngineCase):
         self.assertEqual(self.conn.execute(
             "SELECT COUNT(*) FROM source_records WHERE source_id = 'annas-archive'").fetchone()[0], 0)
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0], 0)
+
+
+class OperationTests(EngineCase):
+    def run_cli(self, *arguments):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(["--config", str(self.dir / "config.yaml"), *arguments])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_json_output_holds_no_terminal_controls(self):
+        self.load("crossref", self.write("w.jsonl", [{"DOI": "10.1/x", "title": ["Bad \x9b31m title"]}]))
+        identifier = self.conn.execute("SELECT id FROM documents").fetchone()[0]
+        _, output, _ = self.run_cli("show", str(identifier))
+        self.assertNotIn("\x9b", output)
+        self.assertEqual(json.loads(output)["records"][0]["original"]["title"], ["Bad \x9b31m title"])
+
+    def test_bad_log_level_is_a_message_and_old_sections_are_ignored(self):
+        path = self.dir / "config.yaml"
+        path.write_text(self.settings + self.database_settings + "downloads:\n  validate_pdf: true\n")
+        self.assertEqual(self.run_cli("status")[0], 0)
+        path.write_text(self.settings + self.database_settings + "logging:\n  level: loud\n")
+        code, _, errors = self.run_cli("status")
+        self.assertEqual(code, 2)
+        self.assertIn("logging.level", errors)
+
+    def test_status_lists_an_old_unfinished_job(self):
+        old = jobs.create(self.conn, "import")
+        for _ in range(100):
+            jobs.update(self.conn, jobs.create(self.conn, "check"), status=jobs.COMPLETED)
+        self.assertEqual([j["id"] for j in service.status(self.conn, self.config)["active_jobs"]], [old])
+
+    def test_a_file_removed_while_measuring_is_ignored(self):
+        with mock.patch.object(Path, "is_file", return_value=True), \
+                mock.patch.object(Path, "rglob", return_value=[self.dir / "gone"]):
+            self.assertEqual(resources.directory_bytes(self.dir), 0)
+
+    def test_merge_keeps_the_other_candidates(self):
+        self.load("crossref", self.write("w.jsonl", works(3)))
+        ids = [r[0] for r in self.conn.execute("SELECT id FROM documents ORDER BY id")]
+        deduplicate.add_candidates(self.conn, ids[0], [(ids[1], "x")])
+        deduplicate.add_candidates(self.conn, ids[1], [(ids[2], "y")])
+        deduplicate.merge(self.conn, deduplicate.pending(self.conn)[0]["id"])
+        self.assertEqual([(c["document_a"], c["document_b"]) for c in deduplicate.pending(self.conn)],
+                         [(ids[0], ids[2])])
+
+
+class PasswordTests(unittest.TestCase):
+    URL = "postgresql://someone:hunter2@127.0.0.1:1/nothing"
+
+    def test_password_is_not_shown_or_put_in_arguments(self):
+        self.assertNotIn("hunter2", database.redacted(self.URL))
+        with mock.patch.object(subprocess, "Popen", side_effect=OSError) as popen, self.assertRaises(OSError):
+            database.backup(mock.Mock(schema="s", url=self.URL), Path("unused.dump"))
+        self.assertNotIn("hunter2", " ".join(popen.call_args.args[0]))
+        self.assertEqual(popen.call_args.kwargs["env"]["PGPASSWORD"], "hunter2")
 
 
 class TelegramAddressTests(unittest.TestCase):

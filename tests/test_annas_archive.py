@@ -1,6 +1,5 @@
 import io
 import json
-import unittest
 import zlib
 from unittest.mock import patch
 

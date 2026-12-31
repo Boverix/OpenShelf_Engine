@@ -252,6 +252,14 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaises(OpenShelfError, msg=raw[:40]):
                 publish.read_feed(raw)
 
+    def test_manifest_values_are_checked(self):
+        for manifest in ({"version": 9, "changes_until": 0, "segments": []},
+                         {"version": 1, "changes_until": "x", "segments": []},
+                         {"version": 1, "changes_until": 0, "segments": [{"number": 2}]}):
+            raw = json.dumps({"manifest": json.dumps(manifest), "signature": ""}).encode()
+            with self.assertRaises(OpenShelfError, msg=manifest):
+                publish.read_feed(raw)
+
     def test_hostile_fields_are_refused_or_dropped(self):
         good = {"title": "T", "links": [{"url": "https://evil.example/x", "access": "free"}]}
         self.assertEqual(validate.record("openlibrary", "OL1W", good).links, [])

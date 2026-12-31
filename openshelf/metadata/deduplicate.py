@@ -162,6 +162,13 @@ def merge(conn, candidate_id):
             (keep, gone, keep),
         )
         conn.execute("DELETE FROM document_torrent_links WHERE document_id = ?", (gone,))
+        # What might duplicate the removed document might duplicate the kept one.
+        conn.execute(
+            "INSERT INTO duplicate_candidates (document_a, document_b, reason, status, created_at) "
+            "SELECT LEAST(other, ?), GREATEST(other, ?), reason, status, created_at FROM ("
+            "SELECT CASE WHEN document_a = ? THEN document_b ELSE document_a END AS other, reason, status, "
+            "created_at FROM duplicate_candidates WHERE ? IN (document_a, document_b)) c "
+            "WHERE other <> ? ON CONFLICT DO NOTHING", (keep, keep, gone, gone, keep))
         for table in ("source_records", "identifiers", "files"):
             conn.execute(f"UPDATE {table} SET document_id = ? WHERE document_id = ?", (keep, gone))
         conn.execute("DELETE FROM documents WHERE id = ?", (gone,))  # cascades candidates

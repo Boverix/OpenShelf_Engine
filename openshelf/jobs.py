@@ -40,6 +40,12 @@ def list_jobs(conn, limit=20):
     return [dict(r) for r in conn.execute("SELECT * FROM jobs ORDER BY id DESC LIMIT ?", (limit,))]
 
 
+def unfinished(conn, limit=100):
+    marks = ",".join("?" * len(FINISHED))
+    return [dict(r) for r in conn.execute(
+        f"SELECT * FROM jobs WHERE status NOT IN ({marks}) ORDER BY id DESC LIMIT ?", (*FINISHED, limit))]
+
+
 def update(conn, job_id, **fields):
     """Write job fields. The caller owns the transaction, if one is open."""
     fields["updated_at"] = now()

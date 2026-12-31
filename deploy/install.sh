@@ -5,19 +5,24 @@ source_dir=$(cd "$(dirname "$0")/.." && pwd)
 app=/opt/openshelf
 data=/var/lib/openshelf
 
+apt-get update -qq
 apt-get install -y -qq postgresql python3-psycopg openssl >/dev/null
 
-# Sized for a 4 GB machine.
-for conf in /etc/postgresql/*/main/conf.d; do
-  cat > "$conf/openshelf.conf" <<'CONF'
-shared_buffers = 768MB
+# Sized for a 4 GB machine. These apply to every PostgreSQL cluster here, so the
+# server is restarted only when they change.
+settings='shared_buffers = 768MB
 effective_cache_size = 2GB
 work_mem = 16MB
 maintenance_work_mem = 256MB
-max_wal_size = 4GB
-CONF
+max_wal_size = 4GB'
+changed=
+for dir in /etc/postgresql/*/main/conf.d; do
+  if [ "$(cat "$dir/openshelf.conf" 2>/dev/null)" != "$settings" ]; then
+    printf '%s\n' "$settings" > "$dir/openshelf.conf"
+    changed=1
+  fi
 done
-systemctl restart postgresql
+if [ -n "$changed" ]; then systemctl restart postgresql; else systemctl start postgresql; fi
 
 id openshelf >/dev/null 2>&1 || useradd --system --home-dir "$data" --shell /usr/sbin/nologin openshelf
 install -d -m 755 "$app"
